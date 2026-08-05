@@ -197,10 +197,19 @@ st_write(
 )
 
 #---- site polygons ----#
+wkt_col <- grep("Site\\.Extent\\.WKT", names(site_polygons), value = TRUE)[1]
+points_col <- grep(
+  "Please\\.walk\\.along\\.the\\.limit",
+  names(site_polygons),
+  value = TRUE
+)[1]
+
+stopifnot(!is.na(wkt_col), !is.na(points_col))
+
 site_polygon_geometries <- mapply(
   FUN = parse_site_polygon_geometry,
-  wkt = site_polygons$Site.Extent.WKT..Most.Recent.Value.,
-  raw_points = site_polygons$Please.walk.along.the.limit.of.the.site.and.record.the.coordinates.of.each.corner.point..Please.be.as.precise.as.possible.and.count.only.the.area.of.the.site.that.you.are.responsible.for..Most.Recent.Value.,
+  wkt = site_polygons[[wkt_col]],
+  raw_points = site_polygons[[points_col]],
   SIMPLIFY = FALSE
 )
 

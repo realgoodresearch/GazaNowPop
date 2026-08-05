@@ -31,7 +31,7 @@ out_dir <- file.path(getwd(), "out", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
 
 #---- load data ----#
-telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20260609.csv"))
+telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20260714.csv"))
 
 gov_geo <- st_read(file.path(
   in_dir,
@@ -506,7 +506,7 @@ bldg_cover_cov <- ifel(mastergrid == 1 & is.na(bldg_coverage), 0, bldg_coverage)
 
 # building-site counts from the UNOSAT damage layer
 bldg_damage_vect <- vect(bldg_damage) %>% project(mastergrid)
-bldg_damage_vect$total_site = 1
+bldg_damage_vect$total_site <- 1
 
 bldg_total_sites <- rasterize(
   x = bldg_damage_vect,

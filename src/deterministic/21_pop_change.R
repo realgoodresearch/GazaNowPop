@@ -4,8 +4,8 @@ gc()
 
 #---- USER OPTIONS ----#
 baseline_date <- "2025-09-29"
-baseline_date <- "2026-05-04"
-reference_date <- "2026-06-09"
+# baseline_date <- "2026-06-09"
+reference_date <- "2026-07-14"
 #----------------------#
 
 # load libraries

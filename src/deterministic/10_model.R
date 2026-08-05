@@ -3,7 +3,7 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-06-09"
+reference_date <- "2026-07-14"
 max_tower_radius <- 2 # max tower radius (km)
 #----------------------#
 
@@ -174,7 +174,7 @@ x <- gov_agesex %>%
     women,
     total
   )
-View(x)
+# View(x)
 
 #---- telecoms ----#
 
@@ -500,7 +500,7 @@ population[idx3] <- (subscribers1[idx3] + subscribers2[idx3]) /
   (penetration1 + penetration2)
 
 # rescale to 2.1e6 total population
-population = population * (2.1e6 / sum(values(population), na.rm = T))
+population <- population * (2.1e6 / sum(values(population), na.rm = T))
 plot(population)
 
 writeRaster(population, file.path(out_dir, "population.tif"), overwrite = TRUE)
