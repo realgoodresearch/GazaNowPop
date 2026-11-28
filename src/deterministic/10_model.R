@@ -3,7 +3,7 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- as.Date("2026-07-14")
+reference_date <- as.Date("2026-10-12")
 max_tower_radius <- 2 # max tower radius (km)
 #----------------------#
 
@@ -35,7 +35,7 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-in_dir <- file.path(getwd(), "in")
+in_dir <- file.path(env$in_dir)
 data_dir <- file.path(getwd(), "out", "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 out_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)

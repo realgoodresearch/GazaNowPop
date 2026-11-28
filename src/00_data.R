@@ -25,7 +25,12 @@ if (dir.exists(env$wd)) {
   stop("Working directory does not exist.")
 }
 
-in_dir <- file.path(getwd(), "in")
+if (dir.exists(env$in_dir)) {
+  in_dir <- env$in_dir
+} else {
+  stop("Input data directory does not exist.")
+}
+
 src_dir <- file.path(here::here(), "src")
 out_dir <- file.path(getwd(), "out", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
@@ -34,7 +39,7 @@ dir.create(out_dir, showWarnings = F, recursive = T)
 source(file.path(src_dir, "date_utils.R"))
 
 #---- load data ----#
-telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20260714.csv"))
+telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20261016.csv"))
 
 gov_geo <- st_read(file.path(
   in_dir,
@@ -116,8 +121,10 @@ tent_pnts <- st_read(
     # "UNOSAT_Gaza_IDP_Tent_points_20251212.gpkg"
     # "UNOSAT_Gaza_IDP_Tent_points_20260111.gpkg"
     # "merged_tents_20260220_v1.gpkg"
-    "UNOSAT_Gaza_IDP_Tent_points_20260327.gpkg"
+    # "UNOSAT_Gaza_IDP_Tent_points_20260327.gpkg"
     # "all_preds_new_20260405.gpkg"
+    # "gaza_tent_points_20260805.gpkg"
+    "gaza_tent_points_20261016.gpkg"
   )
 )
 
