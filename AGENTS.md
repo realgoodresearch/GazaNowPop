@@ -126,9 +126,9 @@ Before a dated nowcast, record and validate:
 5. Required files, columns, date coverage, provider codes, administrative IDs,
    CRS, geometry types, invalid or empty geometries, missing values, duplicate
    towers or sites, and implausible or negative counts.
-6. Which downstream scripts are required. Scripts such as
-   `23_orange_line.R` and `24_agesex.R` warn that they replace existing result
-   products and therefore require explicit overwrite confirmation.
+6. Which downstream scripts are required. Run `23_orange_line.R` before
+   `24_agesex.R`; they write separately named supplemental products and do not
+   replace the canonical governorate population files.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,

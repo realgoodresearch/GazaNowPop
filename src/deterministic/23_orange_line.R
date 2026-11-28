@@ -1,14 +1,12 @@
-# !! WARNING!!
-# This script overwrites existing files:
-# out/deterministic/results/[reference_date]/supplementary_data/pop_gov_[reference_date].csv
-# out/deterministic/results/[reference_date]/supplementary_data/pop_gov_[reference_date].gpkg
+# Produces the orange/yellow interzone input consumed by 24_agesex.R.
+# Canonical governorate population files are read-only inputs.
 
 # cleanup
 rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-07-14"
+reference_date <- "2026-10-12"
 #----------------------#
 
 # load libraries
@@ -37,10 +35,9 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-in_dir <- file.path(getwd(), "in")
+in_dir <- env$in_dir
 src_dir <- file.path(here::here(), "src", "deterministic")
 data_dir <- file.path(getwd(), "out", "data")
-model_dir <- file.path(getwd(), "out", "deterministic", "model")
 results_dir <- file.path(getwd(), "out", "deterministic", "results")
 out_dir <- file.path(
   results_dir,
@@ -62,15 +59,6 @@ pop_grid <- rast(
   )
 )
 
-pop_gov <- read.csv(file.path(
-  results_dir,
-  reference_date,
-  "supplementary_data",
-  paste0("pop_gov_", reference_date, ".csv")
-))
-
-cols_pop_gov <- names(pop_gov)
-
 pop_gov_geo <- st_read(file.path(
   results_dir,
   reference_date,
@@ -78,11 +66,13 @@ pop_gov_geo <- st_read(file.path(
   paste0("pop_gov_", reference_date, ".gpkg")
 ))
 
-interzone <- vect(file.path(
+interzone <- st_read(file.path(
   in_dir,
   "other_boundaries",
   "yellow-orange-interzone_2026-03-12.gpkg"
-))
+)) %>%
+  st_zm(drop = TRUE) %>%
+  vect()
 
 gov_grid <- rast(file.path(data_dir, "gov_grid.tif"))
 gov_geo <- st_read(file.path(data_dir, "gov_geo.gpkg"))
@@ -121,14 +111,12 @@ pop_gov_interzone <- summarise_grid_per_governorate(
       pop_raw < 1000,
       round(pop_raw / 100) * 100,
       round(pop_raw / 1000) * 1000
-    ),
-    ADM2_PCODE = as.integer(ADM2_PCODE)
+    )
   ) %>%
   rename(pop_orange_yellow = population) %>%
   relocate(geom, .after = last_col())
 
 pop_gov_geo_result <- pop_gov_geo %>%
-  mutate(ADM2_PCODE = as.integer(ADM2_PCODE)) %>%
   left_join(
     pop_gov_interzone %>%
       st_drop_geometry() %>%
@@ -151,5 +139,14 @@ write.csv(
     out_dir,
     paste0("pop_gov_orange-yellow_interzone_", reference_date, ".csv")
   ),
-  row.names = F
+  row.names = FALSE
+)
+
+st_write(
+  pop_gov_geo_result,
+  file.path(
+    out_dir,
+    paste0("pop_gov_orange-yellow_interzone_", reference_date, ".gpkg")
+  ),
+  append = FALSE
 )
