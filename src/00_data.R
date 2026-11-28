@@ -30,6 +30,9 @@ src_dir <- file.path(here::here(), "src")
 out_dir <- file.path(getwd(), "out", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
 
+# load functions
+source(file.path(src_dir, "date_utils.R"))
+
 #---- load data ----#
 telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20260714.csv"))
 
@@ -237,7 +240,7 @@ telecoms <- telecoms |>
       provider == "P1" ~ 1,
       provider == "P2" ~ 2
     ),
-    date = as.Date(date, format = "%m/%d/%Y")
+    date = parse_input_date(date)
   ) %>%
   filter(latitude < 31.6 & longitude < 34.57) # select inside Gaza
 

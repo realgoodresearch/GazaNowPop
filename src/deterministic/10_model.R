@@ -3,7 +3,7 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-07-14"
+reference_date <- as.Date("2026-07-14")
 max_tower_radius <- 2 # max tower radius (km)
 #----------------------#
 
@@ -42,14 +42,20 @@ out_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)
 dir.create(out_dir, showWarnings = F, recursive = T)
 
 # load functions
+source(here::here("src", "date_utils.R"))
 source(file.path(src_dir, "10_model_fun.R"))
 
 #---- load data ----#
-date_link <- read.csv(file.path(in_dir, "telecoms", "telecoms_date_link.csv"))
+date_link <- read.csv(
+  file.path(in_dir, "telecoms", "telecoms_date_link.csv")
+) %>%
+  mutate(across(c(date, provider1, provider2), parse_input_date))
 
 mastergrid <- rast(file.path(data_dir, "mastergrid.tif"))
-telco1 <- read.csv(file.path(data_dir, "telco1.csv"))
-telco2 <- read.csv(file.path(data_dir, "telco2.csv"))
+telco1 <- read.csv(file.path(data_dir, "telco1.csv")) %>%
+  mutate(date = parse_input_date(date))
+telco2 <- read.csv(file.path(data_dir, "telco2.csv")) %>%
+  mutate(date = parse_input_date(date))
 
 gov_geo <- vect(file.path(data_dir, "gov_geo.gpkg"))
 gov_rast <- rast(file.path(data_dir, "gov_grid.tif"))
@@ -181,15 +187,49 @@ x <- gov_agesex %>%
 # filter to reference date
 telco_dates <- date_link %>%
   filter(date == reference_date) %>%
-  select(provider1, provider2) %>%
-  as.vector()
+  select(provider1, provider2)
+
+if (nrow(telco_dates) != 1) {
+  stop(
+    "Expected exactly one telecoms date-link row for reference date ",
+    reference_date,
+    "; found ",
+    nrow(telco_dates),
+    "."
+  )
+}
 
 telco1 <- telco1 %>%
-  filter(date == telco_dates[1])
+  filter(date == telco_dates$provider1[[1]])
 
 telco2 <- telco2 %>%
-  filter(date == telco_dates[2])
+  filter(date == telco_dates$provider2[[1]])
 
+validate_telco_records <- function(x, provider) {
+  if (nrow(x) == 0) {
+    stop(
+      "No telecoms records found for provider ",
+      provider,
+      " on its linked date for reference date ",
+      reference_date,
+      "."
+    )
+  }
+
+  invalid_coords <- !is.finite(x$latitude) | !is.finite(x$longitude)
+  if (any(invalid_coords)) {
+    stop(
+      "Provider ",
+      provider,
+      " has ",
+      sum(invalid_coords),
+      " record(s) with missing or non-finite coordinates."
+    )
+  }
+}
+
+validate_telco_records(telco1, 1)
+validate_telco_records(telco2, 2)
 
 #---- towers ----#
 towers1_geo <- telco1 |>
@@ -199,6 +239,10 @@ towers1_geo <- telco1 |>
 towers2_geo <- telco2 |>
   distinct(latitude, longitude, .keep_all = TRUE) |>
   st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE)
+
+if (nrow(towers1_geo) == 0 || nrow(towers2_geo) == 0) {
+  stop("At least one provider has no distinct tower locations to model.")
+}
 
 st_write(towers1_geo, file.path(out_dir, "towers1_geo.gpkg"), append = FALSE)
 st_write(towers2_geo, file.path(out_dir, "towers2_geo.gpkg"), append = FALSE)
