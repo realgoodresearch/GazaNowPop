@@ -161,6 +161,9 @@ merge_masked_voronoi <- function(towers, voronoi, mask) {
 
   # convert polygons to terra vect for extract
   pol_v <- terra::vect(voronoi)
+  if (!terra::same.crs(pol_v, mask)) {
+    pol_v <- terra::project(pol_v, terra::crs(mask))
+  }
   ex <- terra::extract(mask, pol_v, fun = sum, na.rm = TRUE)
   pol_sums <- ex[, 2]
 

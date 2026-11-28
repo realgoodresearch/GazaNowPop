@@ -49,7 +49,8 @@ mun_geo <- st_read(file.path(
   "OCHA",
   "Municipalities",
   "GazaMunicipalities.shp"
-))
+)) |>
+  st_transform(32636)
 nbr_geo <- st_read(file.path(
   in_dir,
   "admin_boundaries",
