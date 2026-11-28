@@ -7,6 +7,7 @@ pkgs <- c(
   'here',
   'purrr',
   'readxl',
+  'xml2',
   'cmdstanr',
   'posterior',
   'bayesplot',
