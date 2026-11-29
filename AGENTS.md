@@ -128,7 +128,10 @@ Before a dated nowcast, record and validate:
    towers or sites, and implausible or negative counts.
 6. Which downstream scripts are required. Run `23_orange_line.R` before
    `24_agesex.R`; they write separately named supplemental products and do not
-   replace the canonical governorate population files.
+   replace the canonical governorate population files. Scripts
+   `25_housing_unit_population.R` and `30_smc_validation.R` are paused because
+   their generated layers were observed outside Gaza. Do not run or use their
+   outputs until the spatial-reference problem has been diagnosed and fixed.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,
