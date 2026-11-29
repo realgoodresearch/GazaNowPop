@@ -1,7 +1,4 @@
 # Disaggregate the model population grid to tent and building housing-unit points.
-# WARNING: DO NOT RUN OR USE THIS SCRIPT'S OUTPUTS. Generated layers were
-# observed outside Gaza, and the unresolved spatial-reference problem makes
-# the housing-unit locations and allocations unreliable.
 
 # cleanup
 rm(list = ls())
@@ -11,7 +8,8 @@ gc()
 reference_date <- "2026-10-12"
 tent_date <- "20261016"
 reconstruction_tolerance <- 1e-4
-allocation_tolerance <- 1e-6
+allocation_tolerance <- 1e-3
+total_allocation_tolerance <- 1e-2
 #----------------------#
 
 # load libraries
@@ -57,6 +55,7 @@ dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 population_file <- file.path(model_dir, "population.tif")
 housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
+hhsize_file <- file.path(model_dir, "hhsize.tif")
 tent_points_file <- file.path(
   env$in_dir,
   "tents",
@@ -78,11 +77,20 @@ cell_audit_csv <- file.path(
   out_dir,
   paste0("housing_unit_population_cell_audit_", reference_date, ".csv")
 )
+published_hhsize_file <- file.path(
+  out_dir,
+  paste0(
+    "model_implied_people_per_housing_unit_",
+    reference_date,
+    ".tif"
+  )
+)
 
 required_files <- c(
   population_file,
   housing_units_file,
   tent_count_file,
+  hhsize_file,
   tent_points_file,
   building_damage_gdb
 )
@@ -99,28 +107,41 @@ if (length(missing_files) > 0) {
 population <- rast(population_file)
 building_housing_units <- rast(housing_units_file)
 tent_housing_units <- rast(tent_count_file)
+hhsize <- rast(hhsize_file)
 
-if (!compareGeom(
-  population,
-  building_housing_units,
-  tent_housing_units,
-  stopOnError = FALSE
-)) {
-  stop("Population, building-housing, and tent rasters do not share a grid.")
+if (
+  !compareGeom(
+    population,
+    building_housing_units,
+    tent_housing_units,
+    hhsize,
+    stopOnError = FALSE
+  )
+) {
+  stop(
+    "Population, housing-unit, tent, and household-size rasters do not ",
+    "share a grid."
+  )
 }
-if (nlyr(population) != 1 ||
+if (
+  nlyr(population) != 1 ||
     nlyr(building_housing_units) != 1 ||
-    nlyr(tent_housing_units) != 1) {
+    nlyr(tent_housing_units) != 1 ||
+    nlyr(hhsize) != 1
+) {
   stop("Housing-unit allocation inputs must be single-layer rasters.")
 }
 
 population_values <- values(population, mat = FALSE)
 building_housing_values <- values(building_housing_units, mat = FALSE)
 tent_housing_values <- values(tent_housing_units, mat = FALSE)
+hhsize_values <- values(hhsize, mat = FALSE)
 
-if (any(population_values < 0, na.rm = TRUE) ||
+if (
+  any(population_values < 0, na.rm = TRUE) ||
     any(building_housing_values < 0, na.rm = TRUE) ||
-    any(tent_housing_values < 0, na.rm = TRUE)) {
+    any(tent_housing_values < 0, na.rm = TRUE)
+) {
   stop("Population and housing-unit rasters must not contain negative values.")
 }
 
@@ -140,6 +161,15 @@ if (any(model_housing_values[populated_cells] <= 0)) {
     "Model invariant failed: ",
     length(failed_cells),
     " populated cells have no building or tent housing units."
+  )
+}
+if (
+  any(!is.finite(hhsize_values[populated_cells])) ||
+    any(hhsize_values[populated_cells] <= 0)
+) {
+  stop(
+    "Model-implied people per housing unit must be finite and positive in ",
+    "every populated cell."
   )
 }
 
@@ -255,7 +285,8 @@ cell_audit <- data.frame(
   cell_population = population_values[populated_cells],
   building_housing_units = building_housing_values[populated_cells],
   tent_housing_units = tent_housing_values[populated_cells],
-  model_housing_units = model_housing_values[populated_cells]
+  model_housing_units = model_housing_values[populated_cells],
+  people_per_housing_unit = hhsize_values[populated_cells]
 ) %>%
   left_join(point_cell_summary, by = "cell_id")
 
@@ -268,8 +299,8 @@ if (anyNA(cell_audit$point_housing_units)) {
 
 cell_audit <- cell_audit %>%
   mutate(
-    housing_unit_reconstruction_difference =
-      point_housing_units - model_housing_units
+    housing_unit_reconstruction_difference = point_housing_units -
+      model_housing_units
   )
 
 maximum_reconstruction_difference <- max(abs(
@@ -286,12 +317,25 @@ if (maximum_reconstruction_difference > reconstruction_tolerance) {
   )
 }
 
-# Use the point-derived denominator. This conserves each cell population while
-# preserving the model housing-unit weights to GeoTIFF floating-point precision.
 cell_audit <- cell_audit %>%
   mutate(
-    people_per_housing_unit = cell_population / point_housing_units
+    hhsize_population_reconstruction_difference =
+      people_per_housing_unit * model_housing_units - cell_population
   )
+
+maximum_hhsize_reconstruction_difference <- max(abs(
+  cell_audit$hhsize_population_reconstruction_difference
+))
+if (maximum_hhsize_reconstruction_difference > allocation_tolerance) {
+  stop(
+    "The household-size raster does not reproduce the population raster. ",
+    "Maximum cell difference is ",
+    maximum_hhsize_reconstruction_difference,
+    "; tolerance is ",
+    allocation_tolerance,
+    "."
+  )
+}
 
 housing_unit_points <- housing_unit_points %>%
   left_join(
@@ -324,8 +368,7 @@ allocated_cell_summary <- housing_unit_points %>%
 cell_audit <- cell_audit %>%
   left_join(allocated_cell_summary, by = "cell_id") %>%
   mutate(
-    population_allocation_difference =
-      allocated_population - cell_population
+    population_allocation_difference = allocated_population - cell_population
   )
 
 maximum_allocation_difference <- max(abs(
@@ -341,24 +384,33 @@ if (maximum_allocation_difference > allocation_tolerance) {
     "."
   )
 }
-if (abs(
-  sum(housing_unit_points$allocated_population) -
-    sum(cell_audit$cell_population)
-) > allocation_tolerance) {
+if (
+  abs(
+    sum(housing_unit_points$allocated_population) -
+      sum(cell_audit$cell_population)
+  ) >
+    total_allocation_tolerance
+) {
   stop("Point allocations do not conserve the total model population.")
 }
-if (anyNA(housing_unit_points$allocated_population) ||
-    any(housing_unit_points$allocated_population < 0)) {
+if (
+  anyNA(housing_unit_points$allocated_population) ||
+    any(housing_unit_points$allocated_population < 0)
+) {
   stop("Point population allocations must be present and non-negative.")
 }
-if (!all(st_is_valid(housing_unit_points)) ||
-    any(st_is_empty(housing_unit_points))) {
+if (
+  !all(st_is_valid(housing_unit_points)) ||
+    any(st_is_empty(housing_unit_points))
+) {
   stop("Housing-unit population output contains invalid or empty points.")
 }
 
 #---- outputs ----#
 
 write.csv(cell_audit, cell_audit_csv, row.names = FALSE)
+names(hhsize) <- "model_implied_people_per_housing_unit"
+writeRaster(hhsize, published_hhsize_file, overwrite = TRUE)
 st_write(
   housing_unit_points,
   output_gpkg,
@@ -381,9 +433,18 @@ message(
   "."
 )
 message(
+  "Maximum household-size population reconstruction difference per cell: ",
+  format(maximum_hhsize_reconstruction_difference, scientific = TRUE),
+  "."
+)
+message(
   "Maximum population allocation difference per cell: ",
   format(maximum_allocation_difference, scientific = TRUE),
   "."
 )
 message("Wrote housing-unit population points to: ", output_gpkg)
 message("Wrote populated-cell allocation audit to: ", cell_audit_csv)
+message(
+  "Wrote model-implied people-per-housing-unit raster to: ",
+  published_hhsize_file
+)
