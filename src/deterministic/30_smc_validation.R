@@ -1,4 +1,7 @@
-# Recover SMC BLDA site polygons and attach the reported population data.
+# Recover SMC BLDA site polygons and compare reported population estimates.
+# WARNING: DO NOT RUN OR USE THIS SCRIPT'S OUTPUTS. Its housing-unit input was
+# observed outside Gaza, so the spatial comparison and validation statistics
+# are unreliable until the spatial-reference problem is resolved.
 
 # cleanup
 rm(list = ls())
@@ -27,14 +30,6 @@ data_dir <- file.path(getwd(), "out", "data")
 out_dir <- file.path(data_dir, "smc")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
-model_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "model",
-  reference_date
-)
-
 results_dir <- file.path(
   getwd(),
   "out",
@@ -52,19 +47,6 @@ dir.create(comparison_dir, showWarnings = FALSE, recursive = TRUE)
 # files
 source_workbook <- file.path(smc_input_dir, "12GHC_BLDA sites.xlsx")
 sites_gpkg <- file.path(out_dir, "12GHC_BLDA_sites.gpkg")
-tent_points_file <- file.path(
-  env$in_dir,
-  "tents",
-  "gaza_tent_points_20261016.gpkg"
-)
-osm_buildings_file <- file.path(
-  env$in_dir,
-  "osm_buildings",
-  "osm_buildings_gaza.gpkg"
-)
-tent_count_file <- file.path(data_dir, "tent_count.tif")
-tent_population_file <- file.path(model_dir, "pop_tents.tif")
-building_population_file <- file.path(model_dir, "pop_bldgs.tif")
 population_grid_file <- file.path(
   results_dir,
   "supplementary_data",
@@ -78,13 +60,23 @@ comparison_gpkg <- file.path(
   comparison_dir,
   paste0("12GHC_BLDA_population_comparison_", reference_date, ".gpkg")
 )
-feature_allocation_gpkg <- file.path(
-  comparison_dir,
-  paste0("12GHC_BLDA_feature_population_", reference_date, ".gpkg")
+housing_unit_population_file <- file.path(
+  results_dir,
+  "supplementary_data",
+  "housing_unit_population",
+  paste0("housing_unit_population_", reference_date, ".gpkg")
 )
-feature_allocation_csv <- file.path(
+housing_unit_allocation_gpkg <- file.path(
   comparison_dir,
-  paste0("12GHC_BLDA_feature_allocation_audit_", reference_date, ".csv")
+  paste0("12GHC_BLDA_housing_unit_population_", reference_date, ".gpkg")
+)
+housing_unit_site_audit_csv <- file.path(
+  comparison_dir,
+  paste0(
+    "12GHC_BLDA_housing_unit_population_audit_",
+    reference_date,
+    ".csv"
+  )
 )
 
 if (!file.exists(source_workbook)) {
@@ -93,20 +85,11 @@ if (!file.exists(source_workbook)) {
 if (!file.exists(population_grid_file)) {
   stop("Population grid does not exist: ", population_grid_file)
 }
-required_feature_files <- c(
-  tent_points_file,
-  osm_buildings_file,
-  tent_count_file,
-  tent_population_file,
-  building_population_file
-)
-missing_feature_files <- required_feature_files[
-  !file.exists(required_feature_files)
-]
-if (length(missing_feature_files) > 0) {
+if (!file.exists(housing_unit_population_file)) {
   stop(
-    "Required feature-allocation files do not exist: ",
-    paste(missing_feature_files, collapse = ", ")
+    "Housing-unit population output does not exist. Run ",
+    "25_housing_unit_population.R first: ",
+    housing_unit_population_file
   )
 }
 
@@ -427,264 +410,187 @@ if (
   stop("Zonal model estimates must be present and non-negative for every site.")
 }
 
+#---- housing-unit point comparison ----#
+
+# Point populations conserve the model total within each complete grid cell.
+# A site point sum need not equal its fractional-cell raster sum because the
+# small site boundaries usually cut through grid cells.
+site_filter <- site_polygons %>%
+  st_union() %>%
+  st_as_text()
+housing_unit_points <- st_read(
+  housing_unit_population_file,
+  layer = "housing_unit_population",
+  wkt_filter = site_filter,
+  quiet = TRUE
+)
+
+if (st_crs(housing_unit_points) != st_crs(site_polygons)) {
+  stop("Housing-unit points and SMC site polygons have different CRSs.")
+}
+required_point_fields <- c(
+  "housing_unit_point_id",
+  "source_type",
+  "housing_units",
+  "cell_id",
+  "allocated_population"
+)
+missing_point_fields <- setdiff(required_point_fields, names(housing_unit_points))
+if (length(missing_point_fields) > 0) {
+  stop(
+    "Housing-unit population points are missing required fields: ",
+    paste(missing_point_fields, collapse = ", ")
+  )
+}
+
+site_hits <- st_intersects(housing_unit_points, site_polygons)
+if (any(lengths(site_hits) > 1)) {
+  stop("One or more housing-unit points intersect multiple SMC site polygons.")
+}
+inside_site <- lengths(site_hits) == 1
+housing_unit_points <- housing_unit_points[inside_site, ]
+housing_unit_points$site_code <-
+  site_polygons$site_code[unlist(site_hits[inside_site])]
+
+if (
+  anyNA(housing_unit_points$allocated_population) ||
+    any(housing_unit_points$allocated_population < 0)
+) {
+  stop("Housing-unit point populations must be present and non-negative.")
+}
+
+point_site_summary <- housing_unit_points %>%
+  st_drop_geometry() %>%
+  group_by(site_code) %>%
+  summarise(
+    housing_unit_points = n(),
+    building_points = sum(source_type == "building"),
+    tent_points = sum(source_type == "tent"),
+    housing_units = sum(housing_units),
+    housing_unit_population = sum(allocated_population),
+    building_population = sum(
+      allocated_population[source_type == "building"]
+    ),
+    tent_population = sum(allocated_population[source_type == "tent"]),
+    .groups = "drop"
+  )
+
+site_comparison <- site_comparison %>%
+  left_join(point_site_summary, by = "site_code") %>%
+  mutate(
+    across(
+      c(
+        housing_unit_points,
+        building_points,
+        tent_points,
+        housing_units,
+        housing_unit_population,
+        building_population,
+        tent_population
+      ),
+      ~ ifelse(is.na(.x), 0, .x)
+    ),
+    housing_unit_population_difference =
+      housing_unit_population - smc_population,
+    housing_unit_population_ratio = ifelse(
+      smc_population > 0,
+      housing_unit_population / smc_population,
+      NA_real_
+    ),
+    housing_unit_absolute_error = abs(housing_unit_population_difference),
+    housing_unit_absolute_percent_error = ifelse(
+      smc_population > 0,
+      housing_unit_absolute_error / smc_population * 100,
+      NA_real_
+    ),
+    housing_unit_minus_raster = housing_unit_population - model_population
+  )
+
 write.csv(
   site_comparison %>% st_drop_geometry(),
   comparison_csv,
   row.names = FALSE
 )
 st_write(site_comparison, comparison_gpkg, append = FALSE)
+write.csv(
+  site_comparison %>%
+    st_drop_geometry() %>%
+    select(
+      site_code,
+      site_name,
+      smc_population,
+      model_population,
+      housing_unit_population,
+      housing_unit_minus_raster,
+      housing_unit_points,
+      building_points,
+      tent_points,
+      housing_units,
+      building_population,
+      tent_population
+    ),
+  housing_unit_site_audit_csv,
+  row.names = FALSE
+)
+st_write(
+  housing_unit_points,
+  housing_unit_allocation_gpkg,
+  layer = "housing_unit_population",
+  delete_dsn = TRUE
+)
+st_write(
+  site_comparison %>%
+    select(
+      site_code,
+      site_name,
+      smc_population,
+      model_population,
+      housing_unit_population,
+      housing_unit_minus_raster,
+      housing_unit_points,
+      building_points,
+      tent_points,
+      housing_units,
+      building_population,
+      tent_population
+    ),
+  housing_unit_allocation_gpkg,
+  layer = "site_population_comparison",
+  append = TRUE
+)
 
 message(
-  "SMC and model totals across site polygons: ",
+  "SMC, fractional-raster, and housing-unit point totals across site ",
+  "polygons: ",
   sum(site_comparison$smc_population),
-  " and ",
+  ", ",
   round(sum(site_comparison$model_population), 1),
+  ", and ",
+  round(sum(site_comparison$housing_unit_population), 1),
   ", respectively."
 )
 message(
-  "Mean absolute error: ",
+  "Fractional-raster MAE/correlation: ",
   round(mean(site_comparison$absolute_error), 1),
-  "; correlation: ",
+  "/",
   round(
     cor(site_comparison$smc_population, site_comparison$model_population),
+    3
+  ),
+  "; housing-unit point MAE/correlation: ",
+  round(mean(site_comparison$housing_unit_absolute_error), 1),
+  "/",
+  round(
+    cor(
+      site_comparison$smc_population,
+      site_comparison$housing_unit_population
+    ),
     3
   ),
   "."
 )
 message("Wrote SMC population comparison to: ", comparison_gpkg)
-
-#---- exploratory feature allocation ----#
-
-tent_population_grid <- rast(tent_population_file)
-building_population_grid <- rast(building_population_file)
-tent_count_grid <- rast(tent_count_file)
-
-site_components <- data.frame(
-  site_code = site_polygons$site_code,
-  target_tent_population = extract(
-    tent_population_grid,
-    vect(site_polygons),
-    fun = sum,
-    na.rm = TRUE,
-    exact = TRUE
-  )[[2]],
-  target_building_population = extract(
-    building_population_grid,
-    vect(site_polygons),
-    fun = sum,
-    na.rm = TRUE,
-    exact = TRUE
-  )[[2]]
-)
-
-component_total <-
-  site_components$target_tent_population +
-  site_components$target_building_population
-if (max(abs(component_total - site_comparison$model_population)) > 1e-4) {
-  stop("Tent and building population components do not reproduce zonal totals.")
-}
-
-# Read only features near the SMC sites from the large source layers.
-feature_filter <- site_polygons %>%
-  st_union() %>%
-  st_buffer(150) %>%
-  st_transform(4326) %>%
-  st_as_text()
-
-# Tents receive their site polygon's exact tent-population total in proportion
-# to their cell-derived tent populations. The latter equals cell tent
-# population divided by the complete tent count in that cell.
-tent_features <- st_read(
-  tent_points_file,
-  wkt_filter = feature_filter,
-  quiet = TRUE
-) %>%
-  st_transform(st_crs(site_polygons))
-tent_features$tent_id <- seq_len(nrow(tent_features))
-
-tent_site_hits <- st_intersects(tent_features, site_polygons)
-if (any(lengths(tent_site_hits) > 1)) {
-  stop("One or more tent points intersect multiple SMC site polygons.")
-}
-keep_tents <- lengths(tent_site_hits) == 1
-tent_features <- tent_features[keep_tents, ]
-tent_features$site_code <-
-  site_polygons$site_code[unlist(tent_site_hits[keep_tents])]
-
-tent_coordinates <- st_coordinates(tent_features)
-tent_features$grid_cell <- cellFromXY(tent_count_grid, tent_coordinates)
-tent_features$cell_tent_count <- extract(
-  tent_count_grid,
-  tent_coordinates
-)[[1]]
-tent_features$cell_tent_population <- extract(
-  tent_population_grid,
-  tent_coordinates
-)[[1]]
-tent_features$allocation_weight <-
-  tent_features$cell_tent_population / tent_features$cell_tent_count
-
-if (
-  anyNA(tent_features$allocation_weight) ||
-    any(tent_features$cell_tent_count <= 0)
-) {
-  stop("Tent allocation weights are missing or use non-positive tent counts.")
-}
-
-tent_features <- tent_features %>%
-  left_join(site_components, by = "site_code") %>%
-  group_by(site_code) %>%
-  mutate(
-    site_allocation_weight = sum(allocation_weight),
-    model_population = target_tent_population *
-      allocation_weight /
-      site_allocation_weight,
-    allocation_method = "site tent total weighted by cell population per tent"
-  ) %>%
-  ungroup()
-
-# Building allocation is exploratory: the model's building component is based
-# on UNOSAT housing-unit data, so OSM footprint area is used only as a spatial
-# carrier for mapping that component within each site polygon.
-building_features <- st_read(
-  osm_buildings_file,
-  wkt_filter = feature_filter,
-  quiet = TRUE
-) %>%
-  filter(
-    !building %in% c("greenhouse", "greenhouse_horticulture", "water_tower")
-  ) %>%
-  st_make_valid() %>%
-  st_transform(st_crs(site_polygons))
-
-building_features <- suppressWarnings(
-  st_intersection(
-    building_features,
-    site_polygons %>% select(site_code)
-  )
-)
-building_features$footprint_area_m2 <- as.numeric(st_area(building_features))
-building_features <- building_features %>%
-  filter(footprint_area_m2 > 0) %>%
-  left_join(site_components, by = "site_code") %>%
-  group_by(site_code) %>%
-  mutate(
-    site_building_area_m2 = sum(footprint_area_m2),
-    allocation_weight = footprint_area_m2 / site_building_area_m2,
-    model_population = target_building_population * allocation_weight,
-    allocation_method = "site building total weighted by OSM footprint area"
-  ) %>%
-  ungroup()
-building_features$building_piece_id <- seq_len(nrow(building_features))
-
-tent_audit <- tent_features %>%
-  st_drop_geometry() %>%
-  group_by(site_code) %>%
-  summarise(
-    tent_features = n(),
-    mapped_tent_population = sum(model_population),
-    .groups = "drop"
-  )
-building_audit <- building_features %>%
-  st_drop_geometry() %>%
-  group_by(site_code) %>%
-  summarise(
-    building_features = n(),
-    mapped_building_population = sum(model_population),
-    .groups = "drop"
-  )
-
-feature_audit <- site_polygons %>%
-  select(site_code, site_name, smc_population) %>%
-  left_join(site_components, by = "site_code") %>%
-  left_join(tent_audit, by = "site_code") %>%
-  left_join(building_audit, by = "site_code") %>%
-  mutate(
-    tent_features = ifelse(is.na(tent_features), 0L, tent_features),
-    building_features = ifelse(
-      is.na(building_features),
-      0L,
-      building_features
-    ),
-    mapped_tent_population = ifelse(
-      is.na(mapped_tent_population),
-      0,
-      mapped_tent_population
-    ),
-    mapped_building_population = ifelse(
-      is.na(mapped_building_population),
-      0,
-      mapped_building_population
-    ),
-    unallocated_tent_population = pmax(
-      target_tent_population - mapped_tent_population,
-      0
-    ),
-    unallocated_building_population = pmax(
-      target_building_population - mapped_building_population,
-      0
-    ),
-    mapped_population = mapped_tent_population + mapped_building_population,
-    unallocated_population = unallocated_tent_population +
-      unallocated_building_population
-  )
-
-if (
-  anyNA(tent_features$model_population) ||
-    any(tent_features$model_population < 0) ||
-    anyNA(building_features$model_population) ||
-    any(building_features$model_population < 0)
-) {
-  stop("Feature-level model allocations must be present and non-negative.")
-}
-if (any(feature_audit$mapped_population - component_total > 1e-6)) {
-  stop("Feature allocations exceed one or more site-level zonal totals.")
-}
-if (
-  any(
-    feature_audit$tent_features == 0 &
-      feature_audit$building_features == 0
-  )
-) {
-  stop("At least one SMC site has no mapped tents or buildings.")
-}
-
-write.csv(
-  feature_audit %>% st_drop_geometry(),
-  feature_allocation_csv,
-  row.names = FALSE
-)
-st_write(
-  tent_features,
-  feature_allocation_gpkg,
-  layer = "tents",
-  delete_dsn = TRUE
-)
-st_write(
-  building_features,
-  feature_allocation_gpkg,
-  layer = "buildings",
-  append = TRUE
-)
-st_write(
-  feature_audit,
-  feature_allocation_gpkg,
-  layer = "site_allocation_audit",
-  append = TRUE
-)
-
 message(
-  "Mapped ",
-  nrow(tent_features),
-  " tents and ",
-  nrow(building_features),
-  " building pieces to SMC sites."
+  "Wrote site housing-unit point allocation to: ",
+  housing_unit_allocation_gpkg
 )
-message(
-  "Mapped population: ",
-  round(sum(feature_audit$mapped_population), 1),
-  "; population without a corresponding feature type: ",
-  round(sum(feature_audit$unallocated_population), 1),
-  "."
-)
-message("Wrote exploratory feature allocation to: ", feature_allocation_gpkg)
