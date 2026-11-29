@@ -73,11 +73,102 @@ evac <- read.csv(file.path(
 ))
 evac_grid <- rast(file.path(data_dir, "evac_grid.tif"))
 
-evac_buffers <- list()
-lf <- list.files(file.path(data_dir, "evacuation_buffers"))
-for (f in lf) {
-  date <- sub("^.*_(.*)\\.tif$", "\\1", f)
-  evac_buffers[[date]] <- rast(file.path(data_dir, "evacuation_buffers", f))
+evac_buffer_dir <- file.path(data_dir, "evacuation_buffers")
+evac_buffer_manifest_file <- file.path(evac_buffer_dir, "manifest.csv")
+if (!file.exists(evac_buffer_manifest_file)) {
+  stop(
+    "Evacuation-buffer manifest does not exist. Run 00_data.R first: ",
+    evac_buffer_manifest_file
+  )
+}
+evac_buffer_manifest <- read.csv(
+  evac_buffer_manifest_file,
+  colClasses = "character"
+)
+required_buffer_fields <- c("date", "source_file", "raster_file")
+missing_buffer_fields <- setdiff(
+  required_buffer_fields,
+  names(evac_buffer_manifest)
+)
+if (length(missing_buffer_fields) > 0) {
+  stop(
+    "Evacuation-buffer manifest is missing required fields: ",
+    paste(missing_buffer_fields, collapse = ", ")
+  )
+}
+if (nrow(evac_buffer_manifest) == 0) {
+  stop("Evacuation-buffer manifest contains no records.")
+}
+buffer_dates <- as.Date(
+  evac_buffer_manifest$date,
+  format = "%Y-%m-%d"
+)
+if (
+  anyNA(buffer_dates) ||
+    any(format(buffer_dates, "%Y-%m-%d") != evac_buffer_manifest$date)
+) {
+  stop("Evacuation-buffer manifest contains invalid dates.")
+}
+if (anyDuplicated(buffer_dates)) {
+  stop("Evacuation-buffer manifest contains duplicate dates.")
+}
+if (
+  any(
+    basename(evac_buffer_manifest$source_file) !=
+      evac_buffer_manifest$source_file
+  ) ||
+    any(
+      basename(evac_buffer_manifest$raster_file) !=
+        evac_buffer_manifest$raster_file
+    )
+) {
+  stop("Evacuation-buffer manifest file values must be basenames.")
+}
+current_buffer_sources <- list.files(
+  file.path(in_dir, "evacuation_buffers"),
+  pattern = "\\.gpkg$"
+)
+if (
+  !identical(
+    sort(evac_buffer_manifest$source_file),
+    sort(current_buffer_sources)
+  )
+) {
+  stop(
+    "Evacuation-buffer source files differ from the manifest. Run ",
+    "00_data.R before fitting the model."
+  )
+}
+evac_buffer_files <- file.path(
+  evac_buffer_dir,
+  evac_buffer_manifest$raster_file
+)
+missing_buffer_files <- evac_buffer_files[!file.exists(evac_buffer_files)]
+if (length(missing_buffer_files) > 0) {
+  stop(
+    "Evacuation-buffer rasters listed in the manifest do not exist: ",
+    paste(missing_buffer_files, collapse = ", ")
+  )
+}
+evac_buffer_manifest <- evac_buffer_manifest[order(buffer_dates), ]
+evac_buffer_files <- file.path(
+  evac_buffer_dir,
+  evac_buffer_manifest$raster_file
+)
+evac_buffers <- setNames(
+  lapply(evac_buffer_files, rast),
+  evac_buffer_manifest$date
+)
+if (
+  !all(vapply(
+    evac_buffers,
+    compareGeom,
+    logical(1),
+    y = mastergrid,
+    stopOnError = FALSE
+  ))
+) {
+  stop("One or more evacuation-buffer rasters do not match the master grid.")
 }
 
 bldg_destroyed <- rast(file.path(data_dir, "bldg_destroyed.tif"))

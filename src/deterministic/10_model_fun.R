@@ -24,12 +24,16 @@ build_mask <- function(ref_date, evac, evac_buffers, bldg_mask, mastergrid) {
       ncol = ncol(mastergrid)
     )
   } else {
-    buffer_dates <- names(evac_buffers)
-    buffer_date <- max(buffer_dates[buffer_dates <= ref_date])
-    if (is.na(buffer_date)) {
+    buffer_dates <- as.Date(names(evac_buffers))
+    if (anyNA(buffer_dates)) {
+      stop("Evacuation-buffer list contains invalid date names.")
+    }
+    eligible_buffers <- buffer_dates <= as.Date(ref_date)
+    if (!any(eligible_buffers)) {
       buffer_mat <- matrix(1, nrow = nrow(mastergrid), ncol = ncol(mastergrid))
     } else {
-      buffer_ras <- evac_buffers[[buffer_date]]
+      buffer_date <- max(buffer_dates[eligible_buffers])
+      buffer_ras <- evac_buffers[[format(buffer_date, "%Y-%m-%d")]]
       buffer_ras[buffer_ras == 1] <- 0
       buffer_ras[is.na(buffer_ras) & mastergrid == 1] <- 1
       buffer_mat <- matrix(
