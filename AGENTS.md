@@ -13,8 +13,8 @@
     `src/deterministic/20_results.R` generates standard administrative results.
   - `src/bayesian/00_data.R`: prepare the legacy Bayesian inputs in `out/bayesian/data`,
     including flood and storm-vulnerability covariates.
-  - `src/01_data_site_masterlist.R`: download and prepare displacement-site
-    records and polygons.
+  - `src/deterministic/01_data_site_masterlist.R`: prepare site records and
+    polygons in `out/deterministic/data/sites`. Run before `24_agesex.R`.
   - `src/deterministic/`: fit the deterministic nowcast and produce summaries,
     change estimates, quality-control outputs, and demographic products.
   - `src/bayesian/`: fit and evaluate versioned Stan models, run

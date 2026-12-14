@@ -34,7 +34,6 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-model_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)
 results_dir <- file.path(
   getwd(),
   "out",
@@ -50,7 +49,14 @@ dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 
 #---- load data ----#
-gov_agesex <- read.csv(file.path(model_dir, "site_masterlist_gov_agesex.csv"))
+source(here::here("src", "deterministic", "01_data_site_masterlist_fun.R"))
+
+# Summarize the active site records prepared in 01_data_site_masterlist.R.
+gov_agesex <- summarise_site_agesex(
+  input_file = file.path(env$wd, "out", "deterministic", "data", "sites",
+                         "site_masterlist_clean.csv"),
+  output_file = file.path(out_dir, "site_masterlist_gov_agesex.csv")
+)
 
 pop_gov_geo <- st_read(file.path(
   results_dir,

@@ -162,12 +162,6 @@ housing_population <- derive_housing_population(
 writeRaster(x = housing, filename = file.path(out_dir, "housing_units.tif"), overwrite = overwrite)
 writeRaster(x = tents, filename = file.path(out_dir, "tents.tif"), overwrite = overwrite)
 
-# Retain the demographic table used by 24_agesex.R.
-gov_agesex <- summarise_site_agesex(
-  input_file = file.path(env$wd, "out", "data", "site_masterlist_clean.csv"),
-  output_file = file.path(out_dir, "site_masterlist_gov_agesex.csv")
-)
-
 # Review model layers when diagnostics are requested.
 if (plot_diagnostics) {
   plot(housing)
