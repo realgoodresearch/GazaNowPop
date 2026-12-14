@@ -317,7 +317,8 @@ write_admin_layer <- function(boundary, grid, output_stem, overwrite = FALSE) {
 # Compare each linked observation with prior dates from the same provider.
 assess_telecom_inputs <- function(input_file, date_link_file, reference_date,
                                   governorate_file, baseline_dates = 3L,
-                                  drop_threshold = 0.20) {
+                                  drop_threshold = 0.20,
+                                  active_providers = c("P1", "P2")) {
   if (baseline_dates < 1 || drop_threshold <= 0 || drop_threshold >= 1) {
     stop("Use at least one telecom baseline date and a drop threshold between zero and one.")
   }
@@ -330,13 +331,13 @@ assess_telecom_inputs <- function(input_file, date_link_file, reference_date,
   if (nrow(linked) != 1L || !all(c("provider1", "provider2") %in% names(linked))) {
     stop("Expected one complete telecom date link for ", reference_date, ".")
   }
-  if (anyNA(linked[c("provider1", "provider2")])) {
-    stop("Both provider dates are required for preparation. Single-provider estimation is not enabled.")
-  }
   boundaries <- st_transform(st_read(governorate_file, quiet = TRUE), 4326)
-  summaries <- lapply(1:2, function(i) {
-    provider <- paste0("P", i)
-    date <- parse_input_date(linked[[paste0("provider", i)]])
+  summaries <- lapply(active_providers, function(provider) {
+    column <- if (provider == "P1") "provider1" else "provider2"
+    date <- parse_input_date(linked[[column]], allow_missing = TRUE)
+    if (is.na(date)) {
+      stop("No linked observation for selected provider ", provider, " on ", reference_date, ".")
+    }
     feed <- raw[which(raw$provider == provider), ]
     dates <- sort(unique(feed$date[feed$date < date]), decreasing = TRUE)
     prior <- head(dates, baseline_dates)

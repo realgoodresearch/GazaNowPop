@@ -29,8 +29,8 @@ if (!dir.exists(env$in_dir)) {
 }
 setwd(env$wd)
 
-model_dir <- file.path(workflow_dir, "model", reference_date)
-results_dir <- file.path(workflow_dir, "results", reference_date)
+model_dir <- file.path(estimate_dir, "model", reference_date)
+results_dir <- file.path(estimate_dir, "results", reference_date)
 out_dir <- file.path(
   results_dir,
   "supplementary_data",
@@ -470,6 +470,7 @@ st_write(
 write.csv(
   x = data.frame(
     reference_date = reference_date,
+    provider_mode = provider_mode,
     grid_version = grid_version,
     coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
     population_md5 = unname(tools::md5sum(population_file)),

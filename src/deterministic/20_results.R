@@ -39,8 +39,8 @@ setwd(env$wd)
 
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
-model_dir <- file.path(workflow_dir, "model", reference_date)
-out_dir <- file.path(workflow_dir, "results", reference_date)
+model_dir <- file.path(estimate_dir, "model", reference_date)
+out_dir <- file.path(estimate_dir, "results", reference_date)
 
 source(file.path(src_dir, "20_results_fun.R"))
 
@@ -49,6 +49,23 @@ population_file <- file.path(model_dir, "population.tif")
 population <- rast(population_file)
 pop_bldgs <- rast(file.path(model_dir, "pop_bldgs.tif"))
 pop_tents <- rast(file.path(model_dir, "pop_tents.tif"))
+
+# Verify the provider mode recorded by the model and retain its linked dates.
+telecom_metadata_file <- file.path(model_dir, "telecom_metadata.csv")
+if (file.exists(telecom_metadata_file)) {
+  telecom_metadata <- read.csv(telecom_metadata_file, colClasses = "character")
+  if (nrow(telecom_metadata) != 1L ||
+      !identical(telecom_metadata$reference_date, reference_date) ||
+      !identical(telecom_metadata$provider_mode, provider_mode)) {
+    stop("Model metadata does not match the requested reference date and provider mode.")
+  }
+} else {
+  if (length(active_providers) == 1L) {
+    stop("Missing provider metadata for this estimate. Run step 10 in the selected mode.")
+  }
+  # Archived two-provider models predate the metadata file.
+  telecom_metadata <- data.frame(provider1_date = NA_character_, provider2_date = NA_character_)
+}
 
 # Check requested supplemental inputs before writing results.
 site_masterlist_file <- file.path(env$wd, "out", "deterministic", "data", "sites",
@@ -64,6 +81,16 @@ if (!is.null(baseline_date)) {
   baseline_file <- file.path(dirname(out_dir), baseline_date, "supplementary_data",
                              paste0("pop_grid_", baseline_date, ".tif"))
   if (!file.exists(baseline_file)) stop("Baseline grid does not exist: ", baseline_file)
+  baseline_metadata_file <- file.path(dirname(baseline_file),
+                                     paste0("grid_metadata_", baseline_date, ".csv"))
+  baseline_mode <- "P1+P2" # Archived metadata preceded provider mode.
+  if (file.exists(baseline_metadata_file)) {
+    baseline_metadata <- read.csv(baseline_metadata_file, colClasses = "character")
+    if (!is.null(baseline_metadata$provider_mode)) baseline_mode <- baseline_metadata$provider_mode
+  }
+  if (!identical(baseline_mode, provider_mode)) {
+    stop("Population change requires the same provider mode in both results.")
+  }
   baseline <- rast(baseline_file)
   if (!compareGeom(population, baseline, stopOnError = FALSE)) {
     stop("Population grids differ. Use estimates on the same grid.")
@@ -88,6 +115,9 @@ write.csv(
     reference_date = reference_date,
     grid_version = grid_version,
     coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
+    provider_mode = provider_mode,
+    provider1_date = telecom_metadata$provider1_date,
+    provider2_date = telecom_metadata$provider2_date,
     epsg = st_crs(crs(population))$epsg,
     xmin = xmin(population),
     xmax = xmax(population),
@@ -163,6 +193,7 @@ if (file.exists(coverage_file)) {
     neighbourhoods = nbr_geo,
     zones = nbr_grid,
     reference_date = reference_date,
+    provider_mode = provider_mode,
     output_stem = file.path(supp_dir, paste0("modelled_housing_coverage_nbr_", reference_date)),
     overwrite = overwrite
   )

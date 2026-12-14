@@ -39,7 +39,7 @@ setwd(env$wd)
 
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
-out_dir <- file.path(workflow_dir, "model", reference_date)
+out_dir <- file.path(estimate_dir, "model", reference_date)
 
 # load functions
 source(here::here("src", "date_utils.R"))
@@ -65,10 +65,13 @@ date_link <- read.csv(file.path(data_dir, "telecoms_date_link.csv")) |>
     date = parse_input_date(date),
     across(c(provider1, provider2), ~ parse_input_date(.x, allow_missing = TRUE))
   )
-telco1 <- read.csv(file.path(data_dir, "telco1.csv")) |>
-  mutate(date = parse_input_date(date))
-telco2 <- read.csv(file.path(data_dir, "telco2.csv")) |>
-  mutate(date = parse_input_date(date))
+telco1 <- if ("P1" %in% active_providers) {
+  read.csv(file.path(data_dir, "telco1.csv")) |> mutate(date = parse_input_date(date))
+} else NULL
+telco2 <- if ("P2" %in% active_providers) {
+  read.csv(file.path(data_dir, "telco2.csv")) |> mutate(date = parse_input_date(date))
+} else NULL
+
 # Reject prepared inputs on a different grid before fitting the model.
 if (!compareGeom(mastergrid, housing, tents, bldg_destroyed, housing_prop, evac_grid,
                  stopOnError = FALSE)) {
@@ -81,7 +84,8 @@ telecom <- select_telecom_records(
   reference_date = reference_date,
   date_link = date_link,
   telco1 = telco1,
-  telco2 = telco2
+  telco2 = telco2,
+  active_providers = active_providers
 )
 
 # Count missing buildings and tents as zero inside the study area.
@@ -112,39 +116,51 @@ mask <- build_mask(
 study_boundary <- st_union(gov_geo) |>
   st_make_valid() |>
   st_transform(crs = "EPSG: 32636")
-provider1 <- build_tower_catchments(
-  records = telecom$telco1,
-  study_boundary = study_boundary,
-  max_tower_radius = max_tower_radius,
-  mask = mask,
-  output_stem = file.path(out_dir, "towers1"),
-  overwrite = overwrite
-)
-provider2 <- build_tower_catchments(
-  records = telecom$telco2,
-  study_boundary = study_boundary,
-  max_tower_radius = max_tower_radius,
-  mask = mask,
-  output_stem = file.path(out_dir, "towers2"),
-  overwrite = overwrite
-)
+# Build catchments and distribute the subscribers of each selected provider.
+provider1 <- provider2 <- distribution1 <- distribution2 <- NULL
+if ("P1" %in% active_providers) {
+  provider1 <- build_tower_catchments(
+    records = telecom$telco1,
+    study_boundary = study_boundary,
+    max_tower_radius = max_tower_radius,
+    mask = mask,
+    output_stem = file.path(out_dir, "towers1"),
+    overwrite = overwrite
+  )
+  distribution1 <- distribute_subscribers(
+    catchments = provider1$catchments,
+    mastergrid = mastergrid,
+    mask = mask,
+    output_file = file.path(out_dir, "subscribers1.tif"),
+    overwrite = overwrite
+  )
+}
+if ("P2" %in% active_providers) {
+  provider2 <- build_tower_catchments(
+    records = telecom$telco2,
+    study_boundary = study_boundary,
+    max_tower_radius = max_tower_radius,
+    mask = mask,
+    output_stem = file.path(out_dir, "towers2"),
+    overwrite = overwrite
+  )
+  distribution2 <- distribute_subscribers(
+    catchments = provider2$catchments,
+    mastergrid = mastergrid,
+    mask = mask,
+    output_file = file.path(out_dir, "subscribers2.tif"),
+    overwrite = overwrite
+  )
+}
 
-# Allocate each provider's subscribers across available housing in its zones.
-distribution1 <- distribute_subscribers(
-  catchments = provider1$catchments,
-  mastergrid = mastergrid,
-  mask = mask,
-  output_file = file.path(out_dir, "subscribers1.tif"),
-  overwrite = overwrite
-)
-distribution2 <- distribute_subscribers(
-  catchments = provider2$catchments,
-  mastergrid = mastergrid,
-  mask = mask,
-  output_file = file.path(out_dir, "subscribers2.tif"),
-  overwrite = overwrite
-)
-coverage_mask <- (!is.na(distribution1$zones) | !is.na(distribution2$zones)) + 0
+# Use only the selected network's zones when running a single provider.
+coverage_mask <- if (is.null(distribution1)) {
+  (!is.na(distribution2$zones)) + 0
+} else if (is.null(distribution2)) {
+  (!is.na(distribution1$zones)) + 0
+} else {
+  (!is.na(distribution1$zones) | !is.na(distribution2$zones)) + 0
+}
 writeRaster(
   x = coverage_mask,
   filename = file.path(out_dir, "coverage_mask.tif"),
@@ -175,19 +191,31 @@ housing_population <- derive_housing_population(
 writeRaster(x = housing, filename = file.path(out_dir, "housing_units.tif"), overwrite = overwrite)
 writeRaster(x = tents, filename = file.path(out_dir, "tents.tif"), overwrite = overwrite)
 
+# Record the actual provider observations used by this estimate.
+write.csv(
+  x = data.frame(
+    reference_date = reference_date,
+    provider_mode = provider_mode,
+    provider1_date = telecom$provider_dates$provider1,
+    provider2_date = telecom$provider_dates$provider2
+  ),
+  file = file.path(out_dir, "telecom_metadata.csv"),
+  row.names = FALSE
+)
+
 # Review model layers when diagnostics are requested.
 if (plot_diagnostics) {
   plot(housing)
   plot(housing_units)
   plot(mask)
-  for (provider in list(provider1, provider2)) {
+  for (provider in Filter(Negate(is.null), list(provider1, provider2))) {
     plot(select(provider$buffer, tower_id))
     plot(select(provider$voronoi, tower_id))
     plot(select(provider$buffered_voronoi, tower_id))
   }
-  plot(distribution1$weights)
-  plot(distribution2$weights)
-  plot(distribution1$subscribers)
-  plot(distribution2$subscribers)
+  for (distribution in Filter(Negate(is.null), list(distribution1, distribution2))) {
+    plot(distribution$weights)
+    plot(distribution$subscribers)
+  }
   plot(population)
 }

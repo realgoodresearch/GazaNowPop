@@ -26,7 +26,7 @@ source(here::here("src", "deterministic", "config.R"))
 dir.create(env$wd, showWarnings = FALSE, recursive = TRUE)
 setwd(env$wd)
 
-results_dir <- file.path(workflow_dir, "results", reference_date)
+results_dir <- file.path(estimate_dir, "results", reference_date)
 comparison_dir <- file.path(
   results_dir,
   "supplementary_data",
@@ -89,14 +89,18 @@ if (!file.exists(provenance_file)) {
 provenance <- read.csv(provenance_file, colClasses = "character")
 # Existing step 30 sidecars preceded explicit grid versioning.
 if (!"grid_version" %in% names(provenance)) provenance$grid_version <- "historical"
+if (!"provider_mode" %in% names(provenance)) {
+  provenance$provider_mode <- rep("P1+P2", nrow(provenance))
+}
 expected_version <- if (is.null(coverage_version)) "historical" else coverage_version
 if (nrow(provenance) != 1L ||
     !identical(provenance$reference_date, reference_date) ||
+    !identical(provenance$provider_mode, provider_mode) ||
     !identical(provenance$coverage_version, expected_version) ||
     !identical(provenance$grid_version, grid_version) ||
     !identical(provenance$population_md5, unname(tools::md5sum(population_grid_file))) ||
     !identical(provenance$housing_points_md5, unname(tools::md5sum(housing_unit_population_file)))) {
-  stop("The point layer and population raster must match the date, grid version, coverage version, and files recorded by step 30.")
+  stop("The point layer and population raster must match the date, provider mode, grid version, coverage version, and files recorded by step 30.")
 }
 population_grid <- rast(population_grid_file)
 point_layers <- st_layers(housing_unit_population_file, do_count = FALSE)

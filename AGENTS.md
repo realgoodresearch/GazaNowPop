@@ -180,6 +180,12 @@ internal. Step `20` can publish the neighbourhood share of model-available
 housing covered by either provider's modelled catchments. This does not
 measure observed signal coverage.
 
+The default provider mode is `c("P1", "P2")`. Set `active_providers` to
+`"P1"` or `"P2"` in `src/deterministic/config.R` to run one provider.
+Single-provider model, result, and validation outputs live under `single-p1`
+or `single-p2` within the grid and coverage version. They share the prepared
+inputs. Run comparisons only within the same provider mode.
+
 To import new telecom observations, run `src/deterministic/000_telco_import.R`.
 Set the source paths, providers, observation dates and any new date links in its
 USER OPTIONS. Preview first, then set `output_filename` to write a new snapshot.

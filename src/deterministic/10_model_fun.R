@@ -368,7 +368,8 @@ read_evacuation_buffers <- function(manifest_file, mastergrid) {
 }
 
 # Match the reference date to each provider's observation date.
-select_telecom_records <- function(reference_date, date_link, telco1, telco2) {
+select_telecom_records <- function(reference_date, date_link, telco1 = NULL, telco2 = NULL,
+                                   active_providers = c("P1", "P2")) {
   reference_date <- as.Date(reference_date)
   if (length(reference_date) != 1L || is.na(reference_date)) {
     stop("Provide one valid reference date.")
@@ -386,16 +387,6 @@ select_telecom_records <- function(reference_date, date_link, telco1, telco2) {
       "."
     )
   }
-  if (anyNA(telco_dates)) {
-    stop("Both provider dates are required for the current model. Single-provider estimation is not enabled.")
-  }
-
-  telco1 <- telco1 %>%
-    filter(date == telco_dates$provider1[[1]])
-
-  telco2 <- telco2 %>%
-    filter(date == telco_dates$provider2[[1]])
-
   validate_telco_records <- function(x, provider) {
     if (nrow(x) == 0) {
       stop(
@@ -424,9 +415,28 @@ select_telecom_records <- function(reference_date, date_link, telco1, telco2) {
     }
   }
 
-  validate_telco_records(telco1, 1)
-  validate_telco_records(telco2, 2)
+  select_provider <- function(records, provider, date) {
+    if (is.na(date)) {
+      stop("No linked observation for selected provider ", provider, " on ", reference_date, ".")
+    }
+    if (is.null(records)) stop("Prepared records are missing for ", provider, ".")
+    selected <- filter(records, .data$date == .env$date)
+    validate_telco_records(selected, provider)
+    selected
+  }
 
+  if ("P1" %in% active_providers) {
+    telco1 <- select_provider(telco1, "P1", telco_dates$provider1[[1]])
+  } else {
+    telco1 <- NULL
+    telco_dates$provider1 <- as.Date(NA)
+  }
+  if ("P2" %in% active_providers) {
+    telco2 <- select_provider(telco2, "P2", telco_dates$provider2[[1]])
+  } else {
+    telco2 <- NULL
+    telco_dates$provider2 <- as.Date(NA)
+  }
   list(telco1 = telco1, telco2 = telco2, provider_dates = telco_dates)
 }
 
@@ -577,13 +587,20 @@ estimate_population <- function(subscribers1, subscribers2, coverage_mask, mask,
   )
 
 
-  # penetration rates (inside coverage area)
-  penetration1 <- sum(values(subscribers1), na.rm = T) / pop_with_cov$N
-  penetration2 <- sum(values(subscribers2), na.rm = T) / pop_with_cov$N
-  if (any(!is.finite(c(penetration1, penetration2))) ||
-      penetration1 <= 0 || penetration2 <= 0) {
-    stop("Both providers must contribute positive subscriber totals.")
+  # An absent provider has no subscriber raster and contributes no penetration rate.
+  if (is.null(subscribers1) && is.null(subscribers2)) {
+    stop("At least one provider must supply a subscriber raster.")
   }
+  penetration <- function(subscribers) {
+    if (is.null(subscribers)) return(NULL)
+    total <- sum(values(subscribers), na.rm = TRUE)
+    if (!is.finite(total) || total <= 0) {
+      stop("Each selected provider must contribute a positive subscriber total.")
+    }
+    total / pop_with_cov$N
+  }
+  penetration1 <- penetration(subscribers1)
+  penetration2 <- penetration(subscribers2)
 
   # population
   population <- mastergrid
@@ -595,23 +612,31 @@ estimate_population <- function(subscribers1, subscribers2, coverage_mask, mask,
     population[idx0] <- mask[idx0] * pop_with_cov$phi
   }
 
-  # coverage: only provider 1
-  idx1 <- which(values(!is.na(subscribers1) & is.na(subscribers2), mat = FALSE))
-  if (length(idx1)) {
-    population[idx1] <- subscribers1[idx1] / penetration1
-  }
+  if (is.null(subscribers1) || is.null(subscribers2)) {
+    # Covered cells follow the selected provider. Uncovered cells used the housing rule above.
+    subscribers <- if (is.null(subscribers1)) subscribers2 else subscribers1
+    rate <- if (is.null(penetration1)) penetration2 else penetration1
+    covered <- which(values(!is.na(subscribers), mat = FALSE))
+    if (length(covered)) population[covered] <- subscribers[covered] / rate
+  } else {
+    # coverage: only provider 1
+    idx1 <- which(values(!is.na(subscribers1) & is.na(subscribers2), mat = FALSE))
+    if (length(idx1)) {
+      population[idx1] <- subscribers1[idx1] / penetration1
+    }
 
-  # coverage: only provider 2
-  idx2 <- which(values(is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
-  if (length(idx2)) {
-    population[idx2] <- subscribers2[idx2] / penetration2
-  }
+    # coverage: only provider 2
+    idx2 <- which(values(is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
+    if (length(idx2)) {
+      population[idx2] <- subscribers2[idx2] / penetration2
+    }
 
-  # coverage: both providers
-  idx3 <- which(values(!is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
-  if (length(idx3)) {
-    population[idx3] <- (subscribers1[idx3] + subscribers2[idx3]) /
-      (penetration1 + penetration2)
+    # coverage: both providers
+    idx3 <- which(values(!is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
+    if (length(idx3)) {
+      population[idx3] <- (subscribers1[idx3] + subscribers2[idx3]) /
+        (penetration1 + penetration2)
+    }
   }
 
   # rescale to 2.1e6 total population

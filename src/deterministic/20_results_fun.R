@@ -365,7 +365,7 @@ compare_neighbourhood_validation <- function(neighbourhoods, validation_file,
 # Report the share of model-available housing inside either provider's catchments.
 summarise_housing_coverage <- function(housing_mask, coverage_mask, neighbourhoods,
                                        zones, reference_date, output_stem = NULL,
-                                       overwrite = FALSE) {
+                                       overwrite = FALSE, provider_mode = "P1+P2") {
   if (!terra::compareGeom(housing_mask, coverage_mask, zones, stopOnError = FALSE)) {
     stop("Housing, coverage and neighbourhood grids must align.")
   }
@@ -380,7 +380,8 @@ summarise_housing_coverage <- function(housing_mask, coverage_mask, neighbourhoo
         population > 0,
         covered$population[match(ADM4_PCODE, covered$ADM4_PCODE)] / population,
         NA_real_
-      )
+      ),
+      coverage_basis = if (provider_mode == "P1+P2") "either modelled network" else "one modelled network"
     ) |>
     select(-population)
   if (!is.null(output_stem)) {

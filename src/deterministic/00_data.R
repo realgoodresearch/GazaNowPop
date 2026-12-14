@@ -96,9 +96,10 @@ telecom_quality <- assess_telecom_inputs(
   reference_date = reference_date,
   governorate_file = gov_file,
   baseline_dates = telecom_baseline_dates,
-  drop_threshold = telecom_drop_threshold
+  drop_threshold = telecom_drop_threshold,
+  active_providers = active_providers
 )
-private_dir <- file.path(workflow_dir, "private", "telecom_quality")
+private_dir <- file.path(estimate_dir, "private", "telecom_quality")
 dir.create(
   path = private_dir,
   recursive = TRUE,
