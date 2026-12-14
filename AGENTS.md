@@ -151,17 +151,16 @@ Before a dated nowcast, record and validate:
    with the matching population raster, regenerated point layer and provenance
    CSV, and the intended SMC workbook.
 
-For the coastal coverage candidate, set `coastal_tent_file` in
-`00_data.R` to the approved tent inventory. Set `coverage_version` to
-`"coastal-tents-v1"` in steps `10`, `20`, `30`, and optional `31` to use the matching
-inputs and outputs. Compare against the historical workflow before adoption.
-
-For issue #21, set `grid_version <- "exact-100m-v1"` in steps `00`, `10`,
-`20`, and any requested `30` or `31` run. This regenerates grid-dependent
-inputs from source and keeps results under a separate version directory.
-Use `grid_version <- "historical"` for the original grid. Evaluate the grid
-change first with coastal coverage disabled so the two effects can be measured
-separately. Step `20` publishes a grid metadata CSV beside the results.
+Shared deterministic settings are in `src/deterministic/config.R`. The scripts
+default to the exact 100 m grid
+(`grid_version <- "exact-100m-v1"`) and coastal expansion
+(`coverage_version <- "coastal-tents-v1"`). They read and write under
+`out/deterministic/coastal-tents-v1/exact-100m-v1`. Step `00` uses the selected
+tent inventory to extend the AOI and records its filename in `input_vintages.csv`.
+Step `30` reads that filename to reconstruct the tent raster. Use `grid_version <- "historical"` and
+`coverage_version <- NULL` throughout to reproduce the original workflow.
+Keep both dates on the same grid and coverage version for population change.
+Step `20` publishes grid metadata alongside results.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,

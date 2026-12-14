@@ -6,9 +6,6 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-10-12"
-coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
-grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 source_workbook <- "/data/projects/gazanowpop/data/smc/12GHC_BLDA sites.xlsx"
 population_grid_file <- NULL # Override to use an explicit matching population raster.
 housing_unit_population_file <- NULL # Override to use an explicit step 30 GeoPackage.
@@ -23,14 +20,12 @@ library(terra)
 # load environment
 env <- new.env()
 source(here::here(".env"), local = env)
+source(here::here("src", "deterministic", "config.R"))
 
 # directories
 dir.create(env$wd, showWarnings = FALSE, recursive = TRUE)
 setwd(env$wd)
 
-workflow_dir <- file.path(env$wd, "out", "deterministic")
-if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
-if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 results_dir <- file.path(workflow_dir, "results", reference_date)
 comparison_dir <- file.path(
   results_dir,

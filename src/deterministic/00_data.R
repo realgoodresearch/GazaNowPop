@@ -1,4 +1,17 @@
 # Prepare deterministic inputs. Run from the repository root.
+#---- USER OPTIONS ----#
+overwrite <- FALSE
+grid_size <- 100
+telecom_filename <- "telecoms_20261016.csv"
+tent_date <- "2026-10-16"
+damage_source <- file.path(
+  "unosat",
+  "OCHA-CBPF-OPT-031_UNOSAT_Gaza_Strip_CDA_11October2025_GDB_HU",
+  "UNOSAT_GazaStrip_CDA_11October2025_HU.gdb"
+)
+damage_layer <- "Damage_Sites_GazaStrip_20251011_HU"
+#----------------------#
+
 library(dplyr)
 library(terra)
 library(sf)
@@ -9,32 +22,26 @@ source(file.path(src_dir, "00_data_fun.R"))
 
 env <- new.env()
 source(here::here(".env"), local = env)
+source(here::here("src", "deterministic", "config.R"))
 
-overwrite <- FALSE
-grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
-coastal_tent_file <- NULL # Set to the tent inventory approved for coastal inclusion.
-workflow_dir <- file.path(env$wd, "out", "deterministic")
-if (!is.null(coastal_tent_file)) workflow_dir <- file.path(workflow_dir, "coastal-tents-v1")
-if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 data_dir <- file.path(workflow_dir, "data")
 
 #---- raw input paths ----#
 in_dir <- env$in_dir
-telecom_file <- file.path(in_dir, "telecoms", "telecoms_20261016.csv")
+telecom_file <- file.path(in_dir, "telecoms", telecom_filename)
 date_link_file <- file.path(in_dir, "telecoms", "telecoms_date_link.csv")
-tent_file <- file.path(in_dir, "tents", "gaza_tent_points_20261016.gpkg")
+tent_file <- file.path(
+  in_dir, "tents",
+  paste0("gaza_tent_points_", format(as.Date(tent_date), "%Y%m%d"), ".gpkg")
+)
+coastal_tent_file <- if (is.null(coverage_version)) NULL else tent_file
 admin_dir <- file.path(in_dir, "admin_boundaries", "OCHA")
 gov_file <- file.path(admin_dir, "Governorates", "Governorates_Population_polygons.shp")
 mun_file <- file.path(admin_dir, "Municipalities", "GazaMunicipalities.shp")
 nbr_file <- file.path(admin_dir, "Neighbourhoods", "Neighbourhoods_Population_polygons.shp")
 evac_file <- file.path(in_dir, "evacuation_orders", "evacuation_orders.csv")
 evac_blocks_file <- file.path(in_dir, "evacuation_orders", "dash_population_blocks.geojson")
-damage_file <- file.path(
-  in_dir, "unosat",
-  "OCHA-CBPF-OPT-031_UNOSAT_Gaza_Strip_CDA_11October2025_GDB_HU",
-  "UNOSAT_GazaStrip_CDA_11October2025_HU.gdb"
-)
-damage_layer <- "Damage_Sites_GazaStrip_20251011_HU"
+damage_file <- file.path(in_dir, damage_source)
 
 # This dated series is the only input selected by filename pattern.
 # Replace the selection with explicit paths to pin a specific series.
@@ -69,7 +76,6 @@ stopifnot(file.copy(
 ))
 
 # Use the same grid for all population and administrative rasters.
-grid_size <- 100
 mastergrid <- make_master_grid(
   input_file = gov_file,
   cell_size = grid_size,
@@ -212,8 +218,9 @@ tents <- prepare_tent_grid(
 
 write.csv(
   x = data.frame(telecom_file = basename(telecom_file),
-                    tent_file = basename(tent_file), grid_size = grid_size,
+                    tent_date = tent_date, tent_file = basename(tent_file), grid_size = grid_size,
                     grid_version = grid_version,
+                    coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
                     coastal_tent_file = if (is.null(coastal_tent_file)) NA_character_ else basename(coastal_tent_file)),
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE

@@ -5,13 +5,9 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-10-12"
-tent_date <- "2026-10-16"
 reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
 total_allocation_tolerance <- 1e-2
-coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
-grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 #----------------------#
 
 # load libraries
@@ -22,6 +18,7 @@ library(terra)
 # load environment
 env <- new.env()
 source(here::here(".env"), local = env)
+source(here::here("src", "deterministic", "config.R"))
 
 # directories
 if (!dir.exists(env$wd)) {
@@ -32,9 +29,6 @@ if (!dir.exists(env$in_dir)) {
 }
 setwd(env$wd)
 
-workflow_dir <- file.path(env$wd, "out", "deterministic")
-if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
-if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 model_dir <- file.path(workflow_dir, "model", reference_date)
 results_dir <- file.path(workflow_dir, "results", reference_date)
 out_dir <- file.path(
@@ -50,11 +44,31 @@ housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
 hhsize_file <- file.path(model_dir, "hhsize.tif")
 boundary_file <- file.path(workflow_dir, "data", "gov_geo.gpkg")
-tent_points_file <- file.path(
-  env$in_dir,
-  "tents",
-  paste0("gaza_tent_points_", format(as.Date(tent_date), "%Y%m%d"), ".gpkg")
-)
+# Reuse the exact source tent file selected by step 00.
+vintages_file <- file.path(workflow_dir, "data", "input_vintages.csv")
+if (!file.exists(vintages_file)) {
+  stop("Missing input_vintages.csv. Run 00_data.R for the selected grid and coverage.")
+}
+vintages <- read.csv(vintages_file, colClasses = "character")
+tent_file <- vintages$tent_file
+if (length(tent_file) != 1L || is.na(tent_file) ||
+    !nzchar(tent_file) || tent_file != basename(tent_file) ||
+    !endsWith(tolower(tent_file), ".gpkg")) {
+  stop("Expected one tent GeoPackage filename in ", vintages_file, ".")
+}
+tent_date <- vintages$tent_date
+if (is.null(tent_date)) {
+  # Older step 00 outputs recorded the date only in the filename.
+  tent_date <- format(
+    as.Date(sub("^gaza_tent_points_([0-9]{8})\\.gpkg$", "\\1", tent_file), format = "%Y%m%d"),
+    "%Y-%m-%d"
+  )
+}
+if (is.na(tent_date) || !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", tent_date) ||
+    is.na(as.Date(tent_date, format = "%Y-%m-%d"))) {
+  stop("Expected a valid ISO tent date in ", vintages_file, ".")
+}
+tent_points_file <- file.path(env$in_dir, "tents", tent_file)
 building_damage_gdb <- file.path(
   env$in_dir,
   "unosat",

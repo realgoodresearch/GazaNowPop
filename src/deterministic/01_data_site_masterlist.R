@@ -2,6 +2,10 @@
 rm(list = ls())
 gc()
 
+#---- USER OPTIONS ----#
+overwrite <- FALSE
+#----------------------#
+
 # load libraries
 library(dplyr)
 library(sf)
@@ -26,7 +30,6 @@ if (dir.exists(env$wd)) {
 }
 
 out_dir <- file.path(getwd(), "out", "deterministic", "data", "sites")
-overwrite <- FALSE
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 #---- download raw data ----#

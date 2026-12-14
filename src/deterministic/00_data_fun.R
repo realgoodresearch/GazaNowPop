@@ -44,7 +44,7 @@ prepare_telecoms <- function(input_file, output_file = NULL, provider_files = NU
 
 # Build the shared raster template from the governorate extent.
 make_master_grid <- function(input_file, cell_size = 100, output_file = NULL, overwrite = FALSE,
-                             grid_version = "historical") {
+                             grid_version = "exact-100m-v1") {
   grid_version <- match.arg(grid_version, c("historical", "exact-100m-v1"))
   boundary <- st_read(dsn = input_file, quiet = TRUE)
   if (grid_version == "exact-100m-v1") {

@@ -3,12 +3,9 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- as.Date("2026-10-12")
 max_tower_radius <- 2 # max tower radius (km)
 plot_diagnostics <- TRUE
 overwrite <- TRUE
-coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
-grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 #----------------------#
 
 # load libraries
@@ -34,14 +31,12 @@ set_utf8_locale()
 # load environment
 env <- new.env()
 source(here::here(".env"), local = env)
+source(here::here("src", "deterministic", "config.R"))
 
 # directories
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-workflow_dir <- file.path(env$wd, "out", "deterministic")
-if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
-if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 out_dir <- file.path(workflow_dir, "model", reference_date)
@@ -100,7 +95,7 @@ housing <- adjust_building_housing(
 )
 housing_units <- housing + tents
 mask <- build_mask(
-  ref_date = reference_date,
+  ref_date = as.Date(reference_date),
   evac = evac,
   evac_buffers = evac_buffers,
   evac_grid = evac_grid,
