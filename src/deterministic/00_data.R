@@ -218,7 +218,9 @@ tents <- prepare_tent_grid(
 
 write.csv(
   x = data.frame(telecom_file = basename(telecom_file),
-                    tent_date = tent_date, tent_file = basename(tent_file), grid_size = grid_size,
+                    tent_date = tent_date, tent_file = basename(tent_file),
+                    building_source = damage_source, building_layer = damage_layer,
+                    grid_size = grid_size,
                     grid_version = grid_version,
                     coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
                     coastal_tent_file = if (is.null(coastal_tent_file)) NA_character_ else basename(coastal_tent_file)),

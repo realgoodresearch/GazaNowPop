@@ -44,7 +44,7 @@ housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
 hhsize_file <- file.path(model_dir, "hhsize.tif")
 boundary_file <- file.path(workflow_dir, "data", "gov_geo.gpkg")
-# Reuse the exact source tent file selected by step 00.
+# Reuse the tent and building sources selected by step 00.
 vintages_file <- file.path(workflow_dir, "data", "input_vintages.csv")
 if (!file.exists(vintages_file)) {
   stop("Missing input_vintages.csv. Run 00_data.R for the selected grid and coverage.")
@@ -69,13 +69,16 @@ if (is.na(tent_date) || !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", tent_date) ||
   stop("Expected a valid ISO tent date in ", vintages_file, ".")
 }
 tent_points_file <- file.path(env$in_dir, "tents", tent_file)
-building_damage_gdb <- file.path(
-  env$in_dir,
-  "unosat",
-  "OCHA-CBPF-OPT-031_UNOSAT_Gaza_Strip_CDA_11October2025_GDB_HU",
-  "UNOSAT_GazaStrip_CDA_11October2025_HU.gdb"
-)
-building_damage_layer <- "Damage_Sites_GazaStrip_20251011_HU"
+building_source <- vintages$building_source
+building_damage_layer <- vintages$building_layer
+if (length(building_source) != 1L || is.na(building_source) || !nzchar(building_source) ||
+    grepl("^(/|[A-Za-z]:)|(^|/)\\.\\.(/|$)", building_source) ||
+    length(building_damage_layer) != 1L || is.na(building_damage_layer) ||
+    !nzchar(building_damage_layer)) {
+  stop("Missing or invalid building source and layer in ", vintages_file,
+       ". Run 00_data.R for the selected grid and coverage.")
+}
+building_damage_gdb <- file.path(env$in_dir, building_source)
 
 output_gpkg <- file.path(
   out_dir,

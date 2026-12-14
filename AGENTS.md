@@ -156,8 +156,9 @@ default to the exact 100 m grid
 (`grid_version <- "exact-100m-v1"`) and coastal expansion
 (`coverage_version <- "coastal-tents-v1"`). They read and write under
 `out/deterministic/coastal-tents-v1/exact-100m-v1`. Step `00` uses the selected
-tent inventory to extend the AOI and records its filename in `input_vintages.csv`.
-Step `30` reads that filename to reconstruct the tent raster. Use `grid_version <- "historical"` and
+tent inventory to extend the AOI and records the tent filename, building source,
+and building layer in `input_vintages.csv`. Step `30` reads those values to
+reconstruct the model's housing inputs. Use `grid_version <- "historical"` and
 `coverage_version <- NULL` throughout to reproduce the original workflow.
 Keep both dates on the same grid and coverage version for population change.
 Step `20` publishes grid metadata alongside results.
