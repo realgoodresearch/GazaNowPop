@@ -36,28 +36,48 @@ telecom_file <- file.path(telecom_dir, telecom_filename)
 date_link_file <- file.path(telecom_dir, telecom_date_link_filename)
 
 tent_file <- file.path(
-  in_dir, "tents",
+  in_dir,
+  "tents",
   paste0("gaza_tent_points_", format(as.Date(tent_date), "%Y%m%d"), ".gpkg")
 )
 coastal_tent_file <- if (is.null(coverage_version)) NULL else tent_file
 admin_dir <- file.path(in_dir, "admin_boundaries", "OCHA")
-gov_file <- file.path(admin_dir, "Governorates", "Governorates_Population_polygons.shp")
+gov_file <- file.path(
+  admin_dir,
+  "Governorates",
+  "Governorates_Population_polygons.shp"
+)
 mun_file <- file.path(admin_dir, "Municipalities", "GazaMunicipalities.shp")
-nbr_file <- file.path(admin_dir, "Neighbourhoods", "Neighbourhoods_Population_polygons.shp")
+nbr_file <- file.path(
+  admin_dir,
+  "Neighbourhoods",
+  "Neighbourhoods_Population_polygons.shp"
+)
 evac_file <- file.path(in_dir, "evacuation_orders", "evacuation_orders.csv")
-evac_blocks_file <- file.path(in_dir, "evacuation_orders", "dash_population_blocks.geojson")
+evac_blocks_file <- file.path(
+  in_dir,
+  "evacuation_orders",
+  "dash_population_blocks.geojson"
+)
 damage_file <- file.path(in_dir, damage_source)
 
 # This dated series is the only input selected by filename pattern.
 # Replace the selection with explicit paths to pin a specific series.
 buffer_files <- list.files(
   file.path(in_dir, "evacuation_buffers"),
-  pattern = "_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.gpkg$", full.names = TRUE
+  pattern = "_[0-9]{4}-[0-9]{2}-[0-9]{2}\\.gpkg$",
+  full.names = TRUE
 )
-buffer_dates <- as.Date(sub("^.*_(.*)\\.gpkg$", "\\1", basename(buffer_files)),
-                        format = "%Y-%m-%d")
-if (!length(buffer_files) || anyNA(buffer_dates) || anyDuplicated(buffer_dates)) {
-  stop("Provide evacuation buffer files with unique ISO dates in their filenames.")
+buffer_dates <- as.Date(
+  sub("^.*_(.*)\\.gpkg$", "\\1", basename(buffer_files)),
+  format = "%Y-%m-%d"
+)
+if (
+  !length(buffer_files) || anyNA(buffer_dates) || anyDuplicated(buffer_dates)
+) {
+  stop(
+    "Provide evacuation buffer files with unique ISO dates in their filenames."
+  )
 }
 buffer_manifest <- data.frame(
   date = format(buffer_dates, "%Y-%m-%d"),
@@ -162,22 +182,37 @@ neighbourhoods <- prepare_admin_layer(
 
 # Extend the existing grid only for the explicitly supplied coastal tent inventory.
 if (!is.null(coastal_tent_file)) {
-  coastal <- coastal_tent_cells(tent_file = coastal_tent_file, mastergrid = mastergrid)
+  coastal <- coastal_tent_cells(
+    tent_file = coastal_tent_file,
+    mastergrid = mastergrid
+  )
   mastergrid <- coastal$grid
-  added_cells <- coastal$cells[is.na(values(mastergrid, mat = FALSE)[coastal$cells])]
+  added_cells <- coastal$cells[is.na(values(mastergrid, mat = FALSE)[
+    coastal$cells
+  ])]
   assignments <- assign_coastal_neighbourhoods(
     grid = mastergrid,
     cells = added_cells,
     neighbourhoods = neighbourhoods$boundary
   )
   nbr_ids <- assignments$id
-  parents <- neighbourhoods$boundary[match(nbr_ids, neighbourhoods$boundary$id), ]
-  mun_ids <- municipalities$boundary$id[match(parents$PCOE_Munic, municipalities$boundary$PCOE_Munic)]
-  gov_ids <- governorates$boundary$id[match(parents$PCODE_Gove, governorates$boundary$PCODE)]
+  parents <- neighbourhoods$boundary[
+    match(nbr_ids, neighbourhoods$boundary$id),
+  ]
+  mun_ids <- municipalities$boundary$id[match(
+    parents$PCOE_Munic,
+    municipalities$boundary$PCOE_Munic
+  )]
+  gov_ids <- governorates$boundary$id[match(
+    parents$PCODE_Gove,
+    governorates$boundary$PCODE
+  )]
   if (anyNA(c(nbr_ids, mun_ids, gov_ids))) {
     stop("Every coastal cell must have a neighbourhood and both parent IDs.")
   }
-  if (length(added_cells)) mastergrid[added_cells] <- 1
+  if (length(added_cells)) {
+    mastergrid[added_cells] <- 1
+  }
 
   # Include the coastal part of occupied edge cells in the analysis boundaries.
   governorates <- extend_admin_layer(
@@ -208,18 +243,42 @@ if (!is.null(coastal_tent_file)) {
     overwrite = overwrite
   )
   write.csv(
-    x = data.frame(cell_id = added_cells, neighbourhood_id = nbr_ids,
-                   municipality_id = mun_ids, governorate_id = gov_ids,
-                   distance_m = assignments$distance_m, tie = assignments$tie),
+    x = data.frame(
+      cell_id = added_cells,
+      neighbourhood_id = nbr_ids,
+      municipality_id = mun_ids,
+      governorate_id = gov_ids,
+      distance_m = assignments$distance_m,
+      tie = assignments$tie
+    ),
     file = file.path(data_dir, "coastal_cell_assignments.csv"),
     row.names = FALSE
   )
 } else {
-  write_admin_layer(governorates$boundary, governorates$grid, file.path(data_dir, "gov"), overwrite)
-  write_admin_layer(municipalities$boundary, municipalities$grid, file.path(data_dir, "mun"), overwrite)
-  write_admin_layer(neighbourhoods$boundary, neighbourhoods$grid, file.path(data_dir, "nbr"), overwrite)
+  write_admin_layer(
+    governorates$boundary,
+    governorates$grid,
+    file.path(data_dir, "gov"),
+    overwrite
+  )
+  write_admin_layer(
+    municipalities$boundary,
+    municipalities$grid,
+    file.path(data_dir, "mun"),
+    overwrite
+  )
+  write_admin_layer(
+    neighbourhoods$boundary,
+    neighbourhoods$grid,
+    file.path(data_dir, "nbr"),
+    overwrite
+  )
 }
-writeRaster(x = mastergrid, filename = file.path(data_dir, "mastergrid.tif"), overwrite = overwrite)
+writeRaster(
+  x = mastergrid,
+  filename = file.path(data_dir, "mastergrid.tif"),
+  overwrite = overwrite
+)
 
 # Put evacuation block identifiers on the model grid.
 evac_blocks <- prepare_evacuation_blocks(
@@ -235,8 +294,10 @@ dir.create(path = buffer_dir, showWarnings = FALSE)
 buffers <- prepare_evacuation_grids(
   input_files = setNames(buffer_files, buffer_manifest$date),
   mastergrid = mastergrid,
-  output_files = setNames(file.path(buffer_dir, buffer_manifest$raster_file),
-                          buffer_manifest$date),
+  output_files = setNames(
+    file.path(buffer_dir, buffer_manifest$raster_file),
+    buffer_manifest$date
+  ),
   overwrite = overwrite
 )
 write.csv(
@@ -270,13 +331,25 @@ tents <- prepare_tent_grid(
 )
 
 write.csv(
-  x = data.frame(telecom_file = basename(telecom_file),
-                    tent_date = tent_date, tent_file = basename(tent_file),
-                    building_source = damage_source, building_layer = damage_layer,
-                    grid_size = grid_size,
-                    grid_version = grid_version,
-                    coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
-                    coastal_tent_file = if (is.null(coastal_tent_file)) NA_character_ else basename(coastal_tent_file)),
+  x = data.frame(
+    telecom_file = basename(telecom_file),
+    tent_date = tent_date,
+    tent_file = basename(tent_file),
+    building_source = damage_source,
+    building_layer = damage_layer,
+    grid_size = grid_size,
+    grid_version = grid_version,
+    coverage_version = if (is.null(coverage_version)) {
+      "historical"
+    } else {
+      coverage_version
+    },
+    coastal_tent_file = if (is.null(coastal_tent_file)) {
+      NA_character_
+    } else {
+      basename(coastal_tent_file)
+    }
+  ),
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE
 )
