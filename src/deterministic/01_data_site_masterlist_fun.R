@@ -14,9 +14,21 @@ download_report_json_csv <- function(url, destfile = NULL) {
   tmpfile <- tempfile(fileext = ".json")
   on.exit(unlink(tmpfile), add = TRUE)
 
-  utils::download.file(url = url, destfile = tmpfile, mode = "wb", quiet = TRUE)
+  report_name <- if (is.null(destfile)) "site report" else basename(destfile)
+  # Download errors can contain the request URL, which includes the report key.
+  status <- tryCatch(
+    suppressWarnings(utils::download.file(url = url, destfile = tmpfile, mode = "wb", quiet = TRUE)),
+    error = function(e) 1L
+  )
+  if (!isTRUE(status == 0L)) {
+    stop("Download failed for ", report_name, ". Check the connection and report access.",
+         call. = FALSE)
+  }
 
-  report_dat <- jsonlite::fromJSON(tmpfile, flatten = TRUE)
+  report_dat <- tryCatch(
+    jsonlite::fromJSON(tmpfile, flatten = TRUE),
+    error = function(e) stop("Invalid JSON returned for ", report_name, ".", call. = FALSE)
+  )
 
   names(report_dat) <- make.names(names(report_dat), unique = TRUE)
 
