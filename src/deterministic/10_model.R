@@ -8,6 +8,7 @@ max_tower_radius <- 2 # max tower radius (km)
 plot_diagnostics <- TRUE
 overwrite <- TRUE
 coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
+grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 #----------------------#
 
 # load libraries
@@ -40,6 +41,7 @@ setwd(env$wd)
 
 workflow_dir <- file.path(env$wd, "out", "deterministic")
 if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 out_dir <- file.path(workflow_dir, "model", reference_date)
@@ -69,6 +71,11 @@ telco1 <- read.csv(file.path(data_dir, "telco1.csv")) |>
   mutate(date = parse_input_date(date))
 telco2 <- read.csv(file.path(data_dir, "telco2.csv")) |>
   mutate(date = parse_input_date(date))
+# Reject prepared inputs on a different grid before fitting the model.
+if (!compareGeom(mastergrid, housing, tents, bldg_destroyed, housing_prop, evac_grid,
+                 stopOnError = FALSE)) {
+  stop("Prepared inputs do not share the master grid. Re-run step 00 for this grid version.")
+}
 dir.create(path = out_dir, recursive = TRUE, showWarnings = FALSE)
 
 # Select and validate the telecoms observations linked to the reference date.

@@ -11,6 +11,7 @@ reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
 total_allocation_tolerance <- 1e-2
 coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
+grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 #----------------------#
 
 # load libraries
@@ -33,6 +34,7 @@ setwd(env$wd)
 
 workflow_dir <- file.path(env$wd, "out", "deterministic")
 if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 model_dir <- file.path(workflow_dir, "model", reference_date)
 results_dir <- file.path(workflow_dir, "results", reference_date)
 out_dir <- file.path(
@@ -451,6 +453,7 @@ st_write(
 write.csv(
   x = data.frame(
     reference_date = reference_date,
+    grid_version = grid_version,
     coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
     population_md5 = unname(tools::md5sum(population_file)),
     housing_points_md5 = unname(tools::md5sum(output_gpkg)),

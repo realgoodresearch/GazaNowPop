@@ -156,6 +156,13 @@ For the coastal coverage candidate, set `coastal_tent_file` in
 `"coastal-tents-v1"` in steps `10`, `20`, `30`, and optional `31` to use the matching
 inputs and outputs. Compare against the historical workflow before adoption.
 
+For issue #21, set `grid_version <- "exact-100m-v1"` in steps `00`, `10`,
+`20`, and any requested `30` or `31` run. This regenerates grid-dependent
+inputs from source and keeps results under a separate version directory.
+Use `grid_version <- "historical"` for the original grid. Evaluate the grid
+change first with coastal coverage disabled so the two effects can be measured
+separately. Step `20` publishes a grid metadata CSV beside the results.
+
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,
 check population totals and conservation, raster/admin agreement, spatial

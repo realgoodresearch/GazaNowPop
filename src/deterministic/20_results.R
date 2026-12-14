@@ -10,6 +10,7 @@ include_agesex <- FALSE # Also requires the cleaned site masterlist from step 01
 baseline_date <- NULL # Set to an available baseline date to publish change.
 validation_file <- NULL # Set only to a validation CSV for the reference date.
 coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
+grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 #----------------------#
 
 # load libraries
@@ -40,6 +41,7 @@ setwd(env$wd)
 
 workflow_dir <- file.path(env$wd, "out", "deterministic")
 if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 model_dir <- file.path(workflow_dir, "model", reference_date)
@@ -84,6 +86,28 @@ stopifnot(file.copy(
   to = file.path(supp_dir, paste0("pop_grid_", reference_date, ".tif")),
   overwrite = overwrite
 ))
+
+# Record the grid used by these published results.
+write.csv(
+  x = data.frame(
+    reference_date = reference_date,
+    grid_version = grid_version,
+    coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
+    epsg = st_crs(crs(population))$epsg,
+    xmin = xmin(population),
+    xmax = xmax(population),
+    ymin = ymin(population),
+    ymax = ymax(population),
+    origin_x = origin(population)[1],
+    origin_y = origin(population)[2],
+    rows = nrow(population),
+    columns = ncol(population),
+    resolution_x = res(population)[1],
+    resolution_y = res(population)[2]
+  ),
+  file = file.path(supp_dir, paste0("grid_metadata_", reference_date, ".csv")),
+  row.names = FALSE
+)
 
 # Read the governorate grid and boundaries once for standard and interzone results.
 gov_grid <- rast(file.path(data_dir, "gov_grid.tif"))

@@ -8,6 +8,7 @@ gc()
 #---- USER OPTIONS ----#
 reference_date <- "2026-10-12"
 coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
+grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 source_workbook <- "/data/projects/gazanowpop/data/smc/12GHC_BLDA sites.xlsx"
 population_grid_file <- NULL # Override to use an explicit matching population raster.
 housing_unit_population_file <- NULL # Override to use an explicit step 30 GeoPackage.
@@ -29,6 +30,7 @@ setwd(env$wd)
 
 workflow_dir <- file.path(env$wd, "out", "deterministic")
 if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 results_dir <- file.path(workflow_dir, "results", reference_date)
 comparison_dir <- file.path(
   results_dir,
@@ -90,13 +92,16 @@ if (!file.exists(provenance_file)) {
   stop("Housing-unit provenance is missing. Regenerate the point layer with step 30.")
 }
 provenance <- read.csv(provenance_file, colClasses = "character")
+# Existing step 30 sidecars preceded explicit grid versioning.
+if (!"grid_version" %in% names(provenance)) provenance$grid_version <- "historical"
 expected_version <- if (is.null(coverage_version)) "historical" else coverage_version
 if (nrow(provenance) != 1L ||
     !identical(provenance$reference_date, reference_date) ||
     !identical(provenance$coverage_version, expected_version) ||
+    !identical(provenance$grid_version, grid_version) ||
     !identical(provenance$population_md5, unname(tools::md5sum(population_grid_file))) ||
     !identical(provenance$housing_points_md5, unname(tools::md5sum(housing_unit_population_file)))) {
-  stop("The point layer and population raster must match the date, coverage version, and files recorded by step 30.")
+  stop("The point layer and population raster must match the date, grid version, coverage version, and files recorded by step 30.")
 }
 population_grid <- rast(population_grid_file)
 point_layers <- st_layers(housing_unit_population_file, do_count = FALSE)

@@ -43,9 +43,25 @@ prepare_telecoms <- function(input_file, output_file = NULL, provider_files = NU
 }
 
 # Build the shared raster template from the governorate extent.
-make_master_grid <- function(input_file, cell_size = 100, output_file = NULL, overwrite = FALSE) {
+make_master_grid <- function(input_file, cell_size = 100, output_file = NULL, overwrite = FALSE,
+                             grid_version = "historical") {
+  grid_version <- match.arg(grid_version, c("historical", "exact-100m-v1"))
   boundary <- st_read(dsn = input_file, quiet = TRUE)
-  template <- rast(ext(boundary), resolution = cell_size, crs = st_crs(boundary)$wkt)
+  if (grid_version == "exact-100m-v1") {
+    if (cell_size != 100) stop("exact-100m-v1 requires 100 m cells.")
+    boundary <- st_transform(boundary, 32636)
+    bounds <- ext(boundary)
+    template <- rast(
+      xmin = floor(xmin(bounds) / cell_size) * cell_size,
+      xmax = ceiling(xmax(bounds) / cell_size) * cell_size,
+      ymin = floor(ymin(bounds) / cell_size) * cell_size,
+      ymax = ceiling(ymax(bounds) / cell_size) * cell_size,
+      resolution = cell_size,
+      crs = "EPSG:32636"
+    )
+  } else {
+    template <- rast(ext(boundary), resolution = cell_size, crs = st_crs(boundary)$wkt)
+  }
   boundary$AOI <- 1
   grid <- rasterize(x = vect(boundary), y = template, field = "AOI")
   names(grid) <- "mastergrid"

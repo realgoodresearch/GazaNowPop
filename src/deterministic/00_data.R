@@ -11,12 +11,12 @@ env <- new.env()
 source(here::here(".env"), local = env)
 
 overwrite <- FALSE
+grid_version <- "historical" # Use "exact-100m-v1" for the square-grid candidate.
 coastal_tent_file <- NULL # Set to the tent inventory approved for coastal inclusion.
 workflow_dir <- file.path(env$wd, "out", "deterministic")
+if (!is.null(coastal_tent_file)) workflow_dir <- file.path(workflow_dir, "coastal-tents-v1")
+if (grid_version != "historical") workflow_dir <- file.path(workflow_dir, grid_version)
 data_dir <- file.path(workflow_dir, "data")
-if (!is.null(coastal_tent_file)) {
-  data_dir <- file.path(workflow_dir, "coastal-tents-v1", "data")
-}
 
 #---- raw input paths ----#
 in_dir <- env$in_dir
@@ -73,7 +73,8 @@ grid_size <- 100
 mastergrid <- make_master_grid(
   input_file = gov_file,
   cell_size = grid_size,
-  overwrite = overwrite
+  overwrite = overwrite,
+  grid_version = grid_version
 )
 
 # Rasterize each administrative level using its own identifier.
@@ -212,6 +213,7 @@ tents <- prepare_tent_grid(
 write.csv(
   x = data.frame(telecom_file = basename(telecom_file),
                     tent_file = basename(tent_file), grid_size = grid_size,
+                    grid_version = grid_version,
                     coastal_tent_file = if (is.null(coastal_tent_file)) NA_character_ else basename(coastal_tent_file)),
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE
