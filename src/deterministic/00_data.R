@@ -11,8 +11,12 @@ env <- new.env()
 source(here::here(".env"), local = env)
 
 overwrite <- FALSE
+coastal_tent_file <- NULL # Set to the tent inventory approved for coastal inclusion.
 workflow_dir <- file.path(env$wd, "out", "deterministic")
 data_dir <- file.path(workflow_dir, "data")
+if (!is.null(coastal_tent_file)) {
+  data_dir <- file.path(workflow_dir, "coastal-tents-v1", "data")
+}
 
 #---- raw input paths ----#
 in_dir <- env$in_dir
@@ -69,7 +73,6 @@ grid_size <- 100
 mastergrid <- make_master_grid(
   input_file = gov_file,
   cell_size = grid_size,
-  output_file = file.path(data_dir, "mastergrid.tif"),
   overwrite = overwrite
 )
 
@@ -78,7 +81,6 @@ governorates <- prepare_admin_layer(
   input_file = gov_file,
   code_column = "PCODE",
   mastergrid = mastergrid,
-  output_stem = file.path(data_dir, "gov"),
   aoi = TRUE,
   overwrite = overwrite
 )
@@ -86,7 +88,6 @@ municipalities <- prepare_admin_layer(
   input_file = mun_file,
   code_column = "PCOE_Munic",
   mastergrid = mastergrid,
-  output_stem = file.path(data_dir, "mun"),
   compact_ids = TRUE,
   target_crs = 32636,
   overwrite = overwrite
@@ -95,10 +96,70 @@ neighbourhoods <- prepare_admin_layer(
   input_file = nbr_file,
   code_column = "PCODE_Neig",
   mastergrid = mastergrid,
-  output_stem = file.path(data_dir, "nbr"),
   compact_ids = TRUE,
   overwrite = overwrite
 )
+
+# Extend the existing grid only for the explicitly supplied coastal tent inventory.
+if (!is.null(coastal_tent_file)) {
+  coastal <- coastal_tent_cells(tent_file = coastal_tent_file, mastergrid = mastergrid)
+  mastergrid <- coastal$grid
+  added_cells <- coastal$cells[is.na(values(mastergrid, mat = FALSE)[coastal$cells])]
+  assignments <- assign_coastal_neighbourhoods(
+    grid = mastergrid,
+    cells = added_cells,
+    neighbourhoods = neighbourhoods$boundary
+  )
+  nbr_ids <- assignments$id
+  parents <- neighbourhoods$boundary[match(nbr_ids, neighbourhoods$boundary$id), ]
+  mun_ids <- municipalities$boundary$id[match(parents$PCOE_Munic, municipalities$boundary$PCOE_Munic)]
+  gov_ids <- governorates$boundary$id[match(parents$PCODE_Gove, governorates$boundary$PCODE)]
+  if (anyNA(c(nbr_ids, mun_ids, gov_ids))) {
+    stop("Every coastal cell must have a neighbourhood and both parent IDs.")
+  }
+  if (length(added_cells)) mastergrid[added_cells] <- 1
+
+  # Include the coastal part of occupied edge cells in the analysis boundaries.
+  governorates <- extend_admin_layer(
+    admin = governorates,
+    grid = mastergrid,
+    cells = added_cells,
+    ids = gov_ids,
+    footprint_cells = coastal$cells,
+    output_stem = file.path(data_dir, "gov"),
+    overwrite = overwrite
+  )
+  municipalities <- extend_admin_layer(
+    admin = municipalities,
+    grid = mastergrid,
+    cells = added_cells,
+    ids = mun_ids,
+    footprint_cells = coastal$cells,
+    output_stem = file.path(data_dir, "mun"),
+    overwrite = overwrite
+  )
+  neighbourhoods <- extend_admin_layer(
+    admin = neighbourhoods,
+    grid = mastergrid,
+    cells = added_cells,
+    ids = nbr_ids,
+    footprint_cells = coastal$cells,
+    output_stem = file.path(data_dir, "nbr"),
+    overwrite = overwrite
+  )
+  write.csv(
+    x = data.frame(cell_id = added_cells, neighbourhood_id = nbr_ids,
+                   municipality_id = mun_ids, governorate_id = gov_ids,
+                   distance_m = assignments$distance_m, tie = assignments$tie),
+    file = file.path(data_dir, "coastal_cell_assignments.csv"),
+    row.names = FALSE
+  )
+} else {
+  write_admin_layer(governorates$boundary, governorates$grid, file.path(data_dir, "gov"), overwrite)
+  write_admin_layer(municipalities$boundary, municipalities$grid, file.path(data_dir, "mun"), overwrite)
+  write_admin_layer(neighbourhoods$boundary, neighbourhoods$grid, file.path(data_dir, "nbr"), overwrite)
+}
+writeRaster(x = mastergrid, filename = file.path(data_dir, "mastergrid.tif"), overwrite = overwrite)
 
 # Put evacuation block identifiers on the model grid.
 evac_blocks <- prepare_evacuation_blocks(
@@ -150,7 +211,8 @@ tents <- prepare_tent_grid(
 
 write.csv(
   x = data.frame(telecom_file = basename(telecom_file),
-                    tent_file = basename(tent_file), grid_size = grid_size),
+                    tent_file = basename(tent_file), grid_size = grid_size,
+                    coastal_tent_file = if (is.null(coastal_tent_file)) NA_character_ else basename(coastal_tent_file)),
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE
 )

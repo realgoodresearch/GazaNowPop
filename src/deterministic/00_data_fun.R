@@ -232,3 +232,68 @@ prepare_tent_grid <- function(input_file, mastergrid, output_file = NULL, overwr
   }
   tents
 }
+
+# Keep historical cell alignment and find cells that contain approved coastal tents.
+coastal_tent_cells <- function(tent_file, mastergrid) {
+  tents <- st_read(dsn = tent_file, quiet = TRUE)
+  tents <- tents[!st_is_empty(tents), ]
+  if (!nrow(tents) || !all(st_geometry_type(tents) == "POINT")) {
+    stop("The coastal tent input must contain non-empty points.")
+  }
+  tents <- st_transform(tents, st_crs(crs(mastergrid)))
+  grid <- terra::extend(mastergrid, ext(vect(tents)), snap = "out")
+  cells <- sort(unique(cellFromXY(grid, st_coordinates(tents)[, 1:2])))
+  if (anyNA(cells)) stop("Could not locate every coastal tent on the extended grid.")
+  list(grid = grid, cells = cells)
+}
+
+# Assign added cells to the closest neighbourhood, using code order to break ties.
+assign_coastal_neighbourhoods <- function(grid, cells, neighbourhoods) {
+  if (!length(cells)) {
+    return(data.frame(id = integer(), distance_m = numeric(), tie = logical()))
+  }
+  eligible <- neighbourhoods[!is.na(neighbourhoods$id), ]
+  eligible <- eligible[order(eligible$PCODE_Neig), ]
+  centres <- st_as_sf(as.data.frame(xyFromCell(grid, cells)),
+                      coords = c("x", "y"), crs = st_crs(crs(grid)))
+  eligible <- st_make_valid(st_transform(eligible, st_crs(centres)))
+  distances <- as.matrix(st_distance(centres, eligible))
+  closest <- max.col(-distances, ties.method = "first")
+  distance <- distances[cbind(seq_along(closest), closest)]
+  data.frame(
+    id = eligible$id[closest],
+    distance_m = distance,
+    tie = rowSums(distances == distance) > 1L
+  )
+}
+
+# Retain the old IDs and add a nonoverlapping extension to each area's geometry.
+extend_admin_layer <- function(admin, grid, cells, ids, footprint_cells, output_stem,
+                               overwrite = FALSE) {
+  zones <- terra::extend(admin$grid, grid)
+  if (length(cells)) zones[cells] <- ids
+  boundary <- st_make_valid(st_transform(admin$boundary, st_crs(crs(grid))))
+  if (length(footprint_cells)) {
+    shape_grid <- rast(grid)
+    shape_grid[footprint_cells] <- values(zones, mat = FALSE)[footprint_cells]
+    names(shape_grid) <- "id"
+    extensions <- st_as_sf(as.polygons(shape_grid, aggregate = TRUE))
+    official <- st_union(st_geometry(boundary))
+    for (i in seq_len(nrow(extensions))) {
+      row <- match(extensions$id[i], boundary$id)
+      if (is.na(row)) stop("Coastal extension has no matching administrative ID.")
+      addition <- st_difference(st_geometry(extensions)[i], official)
+      st_geometry(boundary)[row] <- st_union(st_geometry(boundary)[row], addition)
+    }
+  }
+  write_admin_layer(boundary, zones, output_stem, overwrite)
+  list(boundary = boundary, grid = zones)
+}
+
+write_admin_layer <- function(boundary, grid, output_stem, overwrite = FALSE) {
+  writeRaster(x = grid, filename = paste0(output_stem, "_grid.tif"), overwrite = overwrite)
+  st_write(obj = boundary, dsn = paste0(output_stem, "_geo.gpkg"), append = NA,
+           delete_layer = overwrite)
+  write.csv(x = st_drop_geometry(boundary), file = paste0(output_stem, "_geo.csv"),
+            row.names = FALSE)
+}

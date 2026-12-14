@@ -10,6 +10,7 @@ tent_date <- "20261016"
 reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
 total_allocation_tolerance <- 1e-2
+coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
 #----------------------#
 
 # load libraries
@@ -30,20 +31,10 @@ if (!dir.exists(env$in_dir)) {
 }
 setwd(env$wd)
 
-model_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "model",
-  reference_date
-)
-results_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "results",
-  reference_date
-)
+workflow_dir <- file.path(env$wd, "out", "deterministic")
+if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+model_dir <- file.path(workflow_dir, "model", reference_date)
+results_dir <- file.path(workflow_dir, "results", reference_date)
 out_dir <- file.path(
   results_dir,
   "supplementary_data",
@@ -56,7 +47,7 @@ population_file <- file.path(model_dir, "population.tif")
 housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
 hhsize_file <- file.path(model_dir, "hhsize.tif")
-boundary_file <- file.path(getwd(), "out", "deterministic", "data", "gov_geo.gpkg")
+boundary_file <- file.path(workflow_dir, "data", "gov_geo.gpkg")
 tent_points_file <- file.path(
   env$in_dir,
   "tents",

@@ -441,6 +441,10 @@ build_tower_catchments <- function(records, study_boundary, max_tower_radius, ma
     st_intersection(study_boundary) |>
     st_make_valid() |>
     st_transform(st_crs(towers))
+  # Projection can collapse short edges at the stepped coastal boundary.
+  if (!all(st_is_valid(voronoi) %in% TRUE)) {
+    voronoi <- st_make_valid(voronoi)
+  }
   voronoi <- join_towers_to_voronoi(towers = towers, voronoi = voronoi)
   buffered_voronoi <- intersect_voronoi_buffer(voronois = voronoi, buffers = buffer)
 

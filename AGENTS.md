@@ -150,6 +150,11 @@ Before a dated nowcast, record and validate:
    boundary and cell-allocation checks. Keep optional `31_smc_validation.R` paused
    until it has been run and checked with a regenerated point layer.
 
+For the coastal coverage candidate, set `coastal_tent_file` in
+`00_data.R` to the approved tent inventory. Set `coverage_version` to
+`"coastal-tents-v1"` in steps `10`, `20`, and `30` to use the matching
+inputs and outputs. Compare against the historical workflow before adoption.
+
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,
 check population totals and conservation, raster/admin agreement, spatial

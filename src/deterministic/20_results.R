@@ -9,6 +9,7 @@ interzone_file <- NULL # Set to the interzone GeoPackage to publish this supplem
 include_agesex <- FALSE # Also requires the cleaned site masterlist from step 01.
 baseline_date <- NULL # Set to an available baseline date to publish change.
 validation_file <- NULL # Set only to a validation CSV for the reference date.
+coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
 #----------------------#
 
 # load libraries
@@ -37,10 +38,12 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-data_dir <- file.path(getwd(), "out", "deterministic", "data")
+workflow_dir <- file.path(env$wd, "out", "deterministic")
+if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
-model_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)
-out_dir <- file.path(getwd(), "out", "deterministic", "results", reference_date)
+model_dir <- file.path(workflow_dir, "model", reference_date)
+out_dir <- file.path(workflow_dir, "results", reference_date)
 
 source(file.path(src_dir, "20_results_fun.R"))
 
@@ -51,7 +54,8 @@ pop_bldgs <- rast(file.path(model_dir, "pop_bldgs.tif"))
 pop_tents <- rast(file.path(model_dir, "pop_tents.tif"))
 
 # Check requested supplemental inputs before writing results.
-site_masterlist_file <- file.path(data_dir, "sites", "site_masterlist_clean.csv")
+site_masterlist_file <- file.path(env$wd, "out", "deterministic", "data", "sites",
+                                 "site_masterlist_clean.csv")
 if (!is.null(interzone_file) && !file.exists(interzone_file)) {
   stop("Interzone file does not exist: ", interzone_file)
 }
