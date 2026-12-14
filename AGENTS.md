@@ -8,8 +8,11 @@
   population estimation from aggregated, anonymised telecommunications data,
   geospatial covariates, and displacement-site information.
 - The main workflows are:
-  - `src/00_data.R`: prepare shared telecoms, administrative, building,
-    evacuation, damage, tent, flood, and storm-vulnerability inputs.
+  - Run the deterministic workflow in order: `src/deterministic/00_data.R`
+    prepares inputs, `src/deterministic/10_model.R` estimates population, and
+    `src/deterministic/20_results.R` generates standard administrative results.
+  - `src/bayesian/00_data.R`: prepare the legacy Bayesian inputs in `out/bayesian/data`,
+    including flood and storm-vulnerability covariates.
   - `src/01_data_site_masterlist.R`: download and prepare displacement-site
     records and polygons.
   - `src/deterministic/`: fit the deterministic nowcast and produce summaries,
@@ -99,6 +102,15 @@
 - Keep reference dates and, for Bayesian runs, model names consistent across
   all stages of a run. Confirm that a requested date exists in the prepared
   telecoms data and that downstream paths resolve to the intended model output.
+- Keep code simple and easy to read. A workflow script should read top to
+  bottom as an outline. Use short comments to explain what each step does
+  and put named arguments on separate lines in multiline calls.
+- Prefer a few reusable functions that take explicit inputs and return a
+  useful data product. Call a function more than once when that is clearer
+  than passing a complex list. Write reproducible outputs directly to their
+  configured paths. Use explicit `overwrite` arguments where replacement needs
+  control. Generated CSVs that can quickly be recreated may be replaced
+  directly. Add staging or orchestration only when the workflow needs it.
 - Prefer small, reviewable changes. Keep run-specific dates, input filenames,
   thresholds, radii, model versions, and assumptions visible and explain why
   they changed.
