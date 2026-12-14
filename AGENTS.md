@@ -73,7 +73,8 @@
    change, refactor, dependency change, or unrelated cleanup in one commit.
 5. Commit at meaningful, verified milestones with concise imperative subjects.
    Before committing, summarize the proposed commit, current diff, and checks
-   performed, then wait for explicit user approval.
+   performed. An instruction to commit the work is explicit approval. Do not
+   ask again unless the proposed scope has changed.
 6. The upstream for an issue branch is the branch of the same name in
    `realgoodresearch/GazaNowPop`. Before pushing an approved commit, verify that
    `origin` points to that repository. Set the upstream on the first push if it
