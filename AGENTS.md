@@ -8,10 +8,14 @@
   population estimation from aggregated, anonymised telecommunications data,
   geospatial covariates, and displacement-site information.
 - The main workflows are:
-  - `src/00_data.R`: prepare shared telecoms, administrative, building,
-    evacuation, damage, tent, flood, and storm-vulnerability inputs.
-  - `src/01_data_site_masterlist.R`: download and prepare displacement-site
-    records and polygons.
+  - Run the deterministic workflow in order: `src/deterministic/00_data.R`
+    prepares inputs, `src/deterministic/10_model.R` estimates population, and
+    `src/deterministic/20_results.R` generates standard administrative results.
+  - `src/bayesian/00_data.R`: prepare the legacy Bayesian inputs in `out/bayesian/data`,
+    including flood and storm-vulnerability covariates.
+  - `src/deterministic/01_data_site_masterlist.R`: prepare site records and
+    polygons in `out/deterministic/data/sites`. Run before requesting
+    age-sex results in `20_results.R`.
   - `src/deterministic/`: fit the deterministic nowcast and produce summaries,
     change estimates, quality-control outputs, and demographic products.
   - `src/bayesian/`: fit and evaluate versioned Stan models, run
@@ -22,10 +26,8 @@
 ## Communication and authorization
 
 - Keep explanations and status reports concise unless the user requests detail.
-- Treat a user message ending in a question mark as a request for an answer,
-  not as authorization to inspect files, run commands, edit code, or start a
-  workflow. Follow an action only when the question also contains an explicit
-  command.
+- A question authorizes the read-only checks needed to answer it. Make edits
+  or start a workflow only when the user requests that work.
 - Do not expand a review or diagnostic request into an implementation or a
   model run without authorization.
 - Before a new data or model run, establish the intended reference date, input
@@ -43,6 +45,11 @@
 - Treat telecommunications records, site-management data, population
   estimates, and fine-scale spatial outputs as sensitive humanitarian data.
   Show only the minimum record-level detail needed for the task.
+- For telecom questions, run calculations locally and inspect only the
+  minimum aggregate results needed to answer. Do not open, preview, or print
+  raw records or record-level outputs. If direct inspection is necessary,
+  ask the user first, explain why, and propose an alternative that avoids
+  viewing the records.
 - Do not commit external inputs, GeoPackages, shapefiles, rasters, fitted model
   objects, logs, or generated outputs unless the user explicitly requests a
   reviewed exception. The tracked files under `data/evacuation_orders/` are
@@ -50,6 +57,14 @@
 - Never overwrite or delete source datasets. Before a script that writes with
   `overwrite = TRUE` or `append = FALSE`, resolve and report its input and
   output paths and confirm that replacing generated output is intended.
+- Treat raw telecom exports, existing input snapshots, and the existing date
+  links as read-only during import. Write reviewed imports to new files and
+  keep coordinate repairs out of the source exports.
+- Keep the co-location register at `data/telecoms/colocation_register.csv` in the external project data directory
+  and import audits with private telecom data.
+  Register decisions apply to a specific provider and observation date.
+  When given a register path, previews append newly detected groups as
+  `review`. Pending review entries do not authorize combining subscriber counts.
 - Preserve CRS metadata, geometry validity, Arabic text encoding, and existing
   administrative identifiers. Use an appropriate projected CRS for distance,
   buffer, and area operations.
@@ -70,10 +85,13 @@
    change, refactor, dependency change, or unrelated cleanup in one commit.
 5. Commit at meaningful, verified milestones with concise imperative subjects.
    Before committing, summarize the proposed commit, current diff, and checks
-   performed, then wait for explicit user approval.
-6. After an approved commit, push the branch to its configured `origin`
-   upstream. Confirm the destination if no upstream is configured or the
-   destination is ambiguous.
+   performed. An instruction to commit the work is explicit approval. Do not
+   ask again unless the proposed scope has changed.
+6. The upstream for an issue branch is the branch of the same name in
+   `realgoodresearch/GazaNowPop`. Before pushing an approved commit, verify that
+   `origin` points to that repository. Set the upstream on the first push if it
+   is not configured. Confirm the destination if the remote or configured
+   upstream differs from this convention or cannot be verified.
 7. When ready, open a pull request to `main`, link the issue, and report the
    behavior and validation. Do not merge, close issues, delete branches,
    force-push, or rewrite shared history without explicit authorization.
@@ -97,6 +115,15 @@
 - Keep reference dates and, for Bayesian runs, model names consistent across
   all stages of a run. Confirm that a requested date exists in the prepared
   telecoms data and that downstream paths resolve to the intended model output.
+- Keep code simple and easy to read. A workflow script should read top to
+  bottom as an outline. Use short comments to explain what each step does
+  and put named arguments on separate lines in multiline calls.
+- Prefer a few reusable functions that take explicit inputs and return a
+  useful data product. Call a function more than once when that is clearer
+  than passing a complex list. Write reproducible outputs directly to their
+  configured paths. Use explicit `overwrite` arguments where replacement needs
+  control. Generated CSVs that can quickly be recreated may be replaced
+  directly. Add staging or orchestration only when the workflow needs it.
 - Prefer small, reviewable changes. Keep run-specific dates, input filenames,
   thresholds, radii, model versions, and assumptions visible and explain why
   they changed.
@@ -126,12 +153,43 @@ Before a dated nowcast, record and validate:
 5. Required files, columns, date coverage, provider codes, administrative IDs,
    CRS, geometry types, invalid or empty geometries, missing values, duplicate
    towers or sites, and implausible or negative counts.
-6. Which downstream scripts are required. Run `23_orange_line.R` before
-   `24_agesex.R`; they write separately named supplemental products and do not
-   replace the canonical governorate population files. Scripts
-   `25_housing_unit_population.R` and `30_smc_validation.R` are paused because
-   their generated layers were observed outside Gaza. Do not run or use their
-   outputs until the spatial-reference problem has been diagnosed and fixed.
+6. Which supplemental results are required. Configure them in `20_results.R`,
+   which computes the interzone table before adding age-sex estimates and
+   writes separately named supplemental products. Run
+   `30_housing_unit_population.R` with the boundary used to build
+   the model grid. Use only regenerated housing-unit outputs that passed the
+   boundary and cell-allocation checks. Run optional `31_smc_validation.R`
+   with the matching population raster, regenerated point layer and provenance
+   CSV, and the intended SMC workbook.
+
+Shared deterministic settings are in `src/deterministic/config.R`. The scripts
+default to the exact 100 m grid
+(`grid_version <- "exact-100m-v1"`) and coastal expansion
+(`coverage_version <- "coastal-tents-v1"`). They read and write under
+`out/deterministic/coastal-tents-v1/exact-100m-v1`. Step `00` uses the selected
+tent inventory to extend the AOI and records the tent filename, building source,
+and building layer in `input_vintages.csv`. Step `30` reads those values to
+reconstruct the model's housing inputs. Use `grid_version <- "historical"` and
+`coverage_version <- NULL` throughout to reproduce the original workflow.
+Keep both dates on the same grid and coverage version for population change.
+Step `20` publishes grid metadata alongside results.
+
+Step `00` writes telecom quality checks under the workflow's
+`private/telecom_quality/` directory. Keep provider-level counts and warnings
+internal. Step `20` can publish the neighbourhood share of model-available
+housing covered by either provider's modelled catchments. This does not
+measure observed signal coverage.
+
+The default provider mode is `c("P1", "P2")`. Set `active_providers` to
+`"P1"` or `"P2"` in `src/deterministic/config.R` to run one provider.
+Single-provider model, result, and validation outputs live under `single-p1`
+or `single-p2` within the grid and coverage version. They share the prepared
+inputs. Run comparisons only within the same provider mode.
+
+To import new telecom observations, run `src/deterministic/000_telco_import.R`.
+Set the source paths, providers, observation dates and any new date links in its
+USER OPTIONS. Preview first, then set `output_filename` to write a new snapshot.
+Select that snapshot and its date-link file in `00_data.R`.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,

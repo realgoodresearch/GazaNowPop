@@ -32,7 +32,7 @@ if (dir.exists(env$in_dir)) {
 }
 
 src_dir <- file.path(here::here(), "src")
-out_dir <- file.path(getwd(), "out", "data")
+out_dir <- file.path(getwd(), "out", "bayesian", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
 
 # load functions

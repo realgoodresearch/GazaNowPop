@@ -1,7 +1,7 @@
 seed <- round(runif(1, 0, 1e9))
 set.seed(seed)
 
-data_dir <- file.path(env$wd, "out", "data")
+data_dir <- file.path(env$wd, "out", "bayesian", "data")
 s_rho <- 250
 
 model_data <- function(covariate_rasters = NULL, ...) {

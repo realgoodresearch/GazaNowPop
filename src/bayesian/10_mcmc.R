@@ -44,7 +44,7 @@ out_dir <- file.path(
   reference_date,
   "mcmc"
 )
-data_dir <- file.path(env$wd, "out", "data")
+data_dir <- file.path(env$wd, "out", "bayesian", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
 
 # source model config

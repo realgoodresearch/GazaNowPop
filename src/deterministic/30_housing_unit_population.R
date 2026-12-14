@@ -5,8 +5,6 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-10-12"
-tent_date <- "20261016"
 reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
 total_allocation_tolerance <- 1e-2
@@ -20,6 +18,7 @@ library(terra)
 # load environment
 env <- new.env()
 source(here::here(".env"), local = env)
+source(here::here("src", "deterministic", "config.R"))
 
 # directories
 if (!dir.exists(env$wd)) {
@@ -30,20 +29,8 @@ if (!dir.exists(env$in_dir)) {
 }
 setwd(env$wd)
 
-model_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "model",
-  reference_date
-)
-results_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "results",
-  reference_date
-)
+model_dir <- file.path(estimate_dir, "model", reference_date)
+results_dir <- file.path(estimate_dir, "results", reference_date)
 out_dir <- file.path(
   results_dir,
   "supplementary_data",
@@ -56,23 +43,48 @@ population_file <- file.path(model_dir, "population.tif")
 housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
 hhsize_file <- file.path(model_dir, "hhsize.tif")
-tent_points_file <- file.path(
-  env$in_dir,
-  "tents",
-  paste0("gaza_tent_points_", tent_date, ".gpkg")
-)
-building_damage_gdb <- file.path(
-  env$in_dir,
-  "unosat",
-  "OCHA-CBPF-OPT-031_UNOSAT_Gaza_Strip_CDA_11October2025_GDB_HU",
-  "UNOSAT_GazaStrip_CDA_11October2025_HU.gdb"
-)
-building_damage_layer <- "Damage_Sites_GazaStrip_20251011_HU"
+boundary_file <- file.path(workflow_dir, "data", "gov_geo.gpkg")
+# Reuse the tent and building sources selected by step 00.
+vintages_file <- file.path(workflow_dir, "data", "input_vintages.csv")
+if (!file.exists(vintages_file)) {
+  stop("Missing input_vintages.csv. Run 00_data.R for the selected grid and coverage.")
+}
+vintages <- read.csv(vintages_file, colClasses = "character")
+tent_file <- vintages$tent_file
+if (length(tent_file) != 1L || is.na(tent_file) ||
+    !nzchar(tent_file) || tent_file != basename(tent_file) ||
+    !endsWith(tolower(tent_file), ".gpkg")) {
+  stop("Expected one tent GeoPackage filename in ", vintages_file, ".")
+}
+tent_date <- vintages$tent_date
+if (is.null(tent_date)) {
+  # Older step 00 outputs recorded the date only in the filename.
+  tent_date <- format(
+    as.Date(sub("^gaza_tent_points_([0-9]{8})\\.gpkg$", "\\1", tent_file), format = "%Y%m%d"),
+    "%Y-%m-%d"
+  )
+}
+if (is.na(tent_date) || !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", tent_date) ||
+    is.na(as.Date(tent_date, format = "%Y-%m-%d"))) {
+  stop("Expected a valid ISO tent date in ", vintages_file, ".")
+}
+tent_points_file <- file.path(env$in_dir, "tents", tent_file)
+building_source <- vintages$building_source
+building_damage_layer <- vintages$building_layer
+if (length(building_source) != 1L || is.na(building_source) || !nzchar(building_source) ||
+    grepl("^(/|[A-Za-z]:)|(^|/)\\.\\.(/|$)", building_source) ||
+    length(building_damage_layer) != 1L || is.na(building_damage_layer) ||
+    !nzchar(building_damage_layer)) {
+  stop("Missing or invalid building source and layer in ", vintages_file,
+       ". Run 00_data.R for the selected grid and coverage.")
+}
+building_damage_gdb <- file.path(env$in_dir, building_source)
 
 output_gpkg <- file.path(
   out_dir,
   paste0("housing_unit_population_", reference_date, ".gpkg")
 )
+provenance_file <- paste0(tools::file_path_sans_ext(output_gpkg), "_provenance.csv")
 cell_audit_csv <- file.path(
   out_dir,
   paste0("housing_unit_population_cell_audit_", reference_date, ".csv")
@@ -91,6 +103,7 @@ required_files <- c(
   housing_units_file,
   tent_count_file,
   hhsize_file,
+  boundary_file,
   tent_points_file,
   building_damage_gdb
 )
@@ -337,19 +350,54 @@ if (maximum_hhsize_reconstruction_difference > allocation_tolerance) {
   )
 }
 
-housing_unit_points <- housing_unit_points %>%
+# Cell-centre rasterization can include points just outside the study boundary.
+# Reconstruct the original housing counts first, then limit the published points.
+boundary <- st_read(dsn = boundary_file, quiet = TRUE) |>
+  st_transform(crs = st_crs(housing_unit_points)) |>
+  st_make_valid() |>
+  st_geometry() |>
+  st_union()
+inside <- lengths(st_intersects(housing_unit_points, boundary)) > 0
+excluded_points <- housing_unit_points[!inside, ] |>
+  st_drop_geometry() |>
+  group_by(cell_id) |>
+  summarise(
+    excluded_points = n(),
+    excluded_housing_units = sum(housing_units),
+    .groups = "drop"
+  )
+cell_audit <- cell_audit |>
+  left_join(excluded_points, by = "cell_id") |>
+  mutate(
+    excluded_points = coalesce(excluded_points, 0L),
+    excluded_housing_units = coalesce(excluded_housing_units, 0),
+    eligible_housing_units = point_housing_units - excluded_housing_units
+  )
+if (any(cell_audit$eligible_housing_units <= 0)) {
+  stop("Boundary filtering leaves at least one populated cell without in-boundary housing.")
+}
+
+# Redistribute within affected cells only. Keep the original household-size
+# raster and the allocations in unaffected cells.
+housing_unit_points <- housing_unit_points[inside, ] %>%
   left_join(
     cell_audit %>%
       select(
         cell_id,
         cell_population,
         point_housing_units,
-        people_per_housing_unit
+        people_per_housing_unit,
+        eligible_housing_units,
+        excluded_points
       ),
     by = "cell_id"
   ) %>%
   mutate(
-    allocated_population = housing_units * people_per_housing_unit
+    allocated_population = housing_units * if_else(
+      excluded_points > 0,
+      cell_population / eligible_housing_units,
+      people_per_housing_unit
+    )
   ) %>%
   relocate(housing_unit_point_id)
 
@@ -418,14 +466,32 @@ st_write(
   delete_dsn = TRUE
 )
 
+# Record the inputs needed to verify this allocation in step 31.
+write.csv(
+  x = data.frame(
+    reference_date = reference_date,
+    provider_mode = provider_mode,
+    grid_version = grid_version,
+    coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
+    population_md5 = unname(tools::md5sum(population_file)),
+    housing_points_md5 = unname(tools::md5sum(output_gpkg)),
+    tent_date = tent_date,
+    tent_file = basename(tent_points_file),
+    building_file = basename(building_damage_gdb),
+    building_layer = building_damage_layer
+  ),
+  file = provenance_file,
+  row.names = FALSE
+)
+
 message(
   "Allocated every positive model cell to ",
   nrow(housing_unit_points),
-  " housing-unit points (",
-  nrow(building_points),
-  " building points and ",
-  nrow(tent_points),
-  " tent points)."
+  " in-boundary housing-unit points."
+)
+message(
+  "Excluded ", sum(cell_audit$excluded_points), " exterior points in ",
+  sum(cell_audit$excluded_points > 0), " populated cells."
 )
 message(
   "Maximum housing-unit reconstruction difference per cell: ",

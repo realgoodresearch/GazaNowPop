@@ -34,7 +34,7 @@ reference_date <- if (length(args) >= 2) as.Date(args[[2]]) else reference_date
 
 log_message("Starting results", model_name)
 
-data_dir <- file.path(env$wd, "out", "data")
+data_dir <- file.path(env$wd, "out", "bayesian", "data")
 model_dir <- file.path(env$wd, "out", "bayesian", model_name, reference_date)
 mcmc_dir <- file.path(model_dir, "mcmc")
 out_dir <- file.path(model_dir, "results")

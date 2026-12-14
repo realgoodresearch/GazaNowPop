@@ -3,27 +3,56 @@
 
 This repository contains source code developed to estimate populations inside Gaza in near real-time to support international humanitarian response led by the United Nations Office for the Coordination of Humanitarian Affairs.  
 
-## Features
-- Data wrangling of various input data sources
-- Indirect estimation of population sizes from counts of telecoms subscribers on each tower
-- Summarising results and reporting
+## Setup
 
-## Dependencies
+Run scripts from the repository root. Use [example_env](example_env) to set up a local `.env` with project paths and any credentials needed for downloads. Keep `.env` out of Git. The core workflow uses R with packages including `dplyr`, `terra`, `sf`, `purrr`, and `here`. See [requirements.R](requirements.R) for package setup.
 
-### Software
-- R and the following R packages: dplyr, terra, sf
-- Quarto
+The deterministic workflow needs approved telecoms snapshots and date links, administrative boundaries, building footprints and damage data, tents, and evacuation inputs. The repository includes reference evacuation orders and blocks. Review the input filenames, vintages, and write options in each script’s **USER OPTIONS** before running it.
 
-### Data
-- Current counts of active subscribers for each geolocated telecommunications tower (.csv)
-- Administrative boundaries for Gaza governorates, municipalities, and neighbourhoods (.shp)
-- Building footprints (.gpkg)
-- Militarised border zone (.gpkg) 
-- Evacuation orders by block (.csv; included in this repo)
-- Evacuation blocks (.geojson; included in this repo)
+## Deterministic workflow
+
+In [config.R](src/deterministic/config.R), set the reference date in `YYYY-MM-DD` format and choose the active providers. The defaults are both providers, the exact 100 m grid (`exact-100m-v1`), and coastal extensions for tents (`coastal-tents-v1`). To use the original grid and boundary, set `grid_version <- "historical"` and `coverage_version <- NULL`.
+
+| Step | What it does |
+| --- | --- |
+| [000_telco_import.R](src/deterministic/000_telco_import.R) | Optional. Prepare a new telecoms snapshot and date links from provider exports. |
+| [00_data.R](src/deterministic/00_data.R) | Check telecoms inputs for the selected date and providers. Prepare the model grid, administrative boundaries, building and tent layers, and evacuation inputs. Record source vintages in `input_vintages.csv`. |
+| [01_data_site_masterlist.R](src/deterministic/01_data_site_masterlist.R) | Optional. Download and clean displacement-site records and polygons. Run before step 20 when using its age-sex supplement. |
+| [10_model.R](src/deterministic/10_model.R) | Build tower catchments, distribute subscribers across available housing, estimate population on the grid, and split estimates between buildings and tents. |
+| [20_results.R](src/deterministic/20_results.R) | Produce gridded and administrative summaries and neighbourhood housing coverage. Script options enable change estimates, validation, interzone summaries, and age-sex estimates. |
+| [30_housing_unit_population.R](src/deterministic/30_housing_unit_population.R) | Optional. Redistribute gridded estimates to building and tent points, check conservation by cell, and record provenance. |
+| [31_smc_validation.R](src/deterministic/31_smc_validation.R) | Optional. Compare estimates with the configured Site Management Cluster workbook using the matching outputs from steps 20 and 30. |
+
+For a standard estimate, run these commands after setting the options.
+
+```sh
+Rscript src/deterministic/00_data.R
+Rscript src/deterministic/10_model.R
+Rscript src/deterministic/20_results.R
+```
+
+With default grid and boundary settings, the workflow root is `<wd>/out/deterministic/coastal-tents-v1/exact-100m-v1/`. Step 00 writes shared inputs to `data/`. Steps 10 and 20 write to `model/<date>/` and `results/<date>/supplementary_data/`. Set `active_providers` to `"P1"` or `"P2"` for an explicit single-provider run. It uses the same prepared data and writes under `single-p1/` or `single-p2/` within the workflow root. A missing feed for a selected provider stops the run.
+
+### Telecoms import and coverage
+
+In step 000, specify the exports, observation dates, existing snapshot and date-link filenames, and any new date links. Use `NA_character_` in the date links for a provider with no observation. Set `output_filename <- NULL` to preview, or choose a new filename to write a curated snapshot without editing source exports or replacing previous snapshots. Point step 00 to the approved snapshot and matching date-link file.
+
+The importer can fill missing coordinates from consistent reports for the same site on earlier dates. It records detected co-locations in the private `data/telecoms/colocation_register.csv`, including during preview. Each row applies to a provider, observation date, and group of site names separated by semicolons. `review` blocks the affected import until resolved. Use `sum` to add subscriber counts, `max` to use the highest count, `keep:SITE_NAME` to retain the named tower, or `delete` to exclude the group.
+
+Step 00 writes private telecoms quality checks, including changes in tower and subscriber counts against earlier comparable dates. Review flagged drops before interpreting changes in population. The neighbourhood housing coverage output from step 20 reports the share of available housing inside modelled catchments for the selected network or networks. It describes modelled coverage and contains no tower or subscriber counts. Keep provider exports, quality reports, the co-location register, and detailed model and housing-point outputs private.
+
+### Multiple dates and external analyses
+
+Use the same grid, boundary version, and provider mode for comparisons. Confirm the input vintages and linked telecoms dates for each estimate and rebuild prepared inputs when they change. For built-in change summaries, produce step 20 results for the baseline first, then set `baseline_date` in step 20 for the later estimate.
+
+For a stand-alone analysis, reuse the dated gridded estimates or source the relevant `_fun.R` files. [10_model.R](src/deterministic/10_model.R) shows how to load prepared inputs once and call the model functions in order. To estimate several dates in one R session, keep common inputs outside the date loop and repeat telecoms selection, masking, catchment construction, subscriber distribution, and population estimation for each date. Use [20_results_fun.R](src/deterministic/20_results_fun.R) for downstream summaries.
+
+## Bayesian workflow
+
+The separate [Bayesian workflow](src/bayesian) starts with [its own data preparation script](src/bayesian/00_data.R) and keeps its prepared data under `<wd>/out/bayesian/data`.
 
 # License
-Copyright (c) 2026 Real Good Research Limited.  
+Copyright (c) 2026 Real Good Research Global CIC.  
 This project is licensed under the [GNU GPL v3](LICENSE).  
 
 # Acknowledgements
@@ -32,5 +61,5 @@ This work was funded through the UN humanitarian fund for Gaza via [Acted](https
 # Author
 Douglas R. Leasure, PhD.  
 Director and Research Data Scientist  
-Real Good Research Ltd.  
+Real Good Research Global CIC  
 [https://realgoodresearch.com](https://realgoodresearch.com)  

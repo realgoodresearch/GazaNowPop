@@ -1,5 +1,5 @@
 # Parse date strings from external data without relying on locale defaults.
-parse_input_date <- function(x) {
+parse_input_date <- function(x, allow_missing = FALSE) {
   x <- trimws(as.character(x))
   result <- as.Date(rep(NA_character_, length(x)))
 
@@ -13,6 +13,7 @@ parse_input_date <- function(x) {
   result[is_mdy] <- as.Date(x[is_mdy], format = "%m/%d/%Y")
 
   invalid <- (!is_ymd & !is_mdy) | is.na(result)
+  if (allow_missing) invalid[is.na(x) | x == ""] <- FALSE
   if (any(invalid)) {
     stop(
       "Failed to parse ",
