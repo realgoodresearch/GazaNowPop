@@ -1,7 +1,6 @@
 # Recover SMC BLDA site polygons and compare reported population estimates.
-# WARNING: DO NOT RUN OR USE THIS SCRIPT'S OUTPUTS. Its housing-unit input was
-# observed outside Gaza, so the spatial comparison and validation statistics
-# are unreliable until the spatial-reference problem is resolved.
+# Optional validation. Use a regenerated housing-unit layer from step 30.
+# This workflow remains paused pending verification with that layer.
 
 # cleanup
 rm(list = ls())
@@ -88,7 +87,7 @@ if (!file.exists(population_grid_file)) {
 if (!file.exists(housing_unit_population_file)) {
   stop(
     "Housing-unit population output does not exist. Run ",
-    "25_housing_unit_population.R first: ",
+    "30_housing_unit_population.R first: ",
     housing_unit_population_file
   )
 }

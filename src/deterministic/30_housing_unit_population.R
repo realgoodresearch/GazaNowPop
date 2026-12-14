@@ -56,6 +56,7 @@ population_file <- file.path(model_dir, "population.tif")
 housing_units_file <- file.path(model_dir, "housing_units.tif")
 tent_count_file <- file.path(model_dir, "tents.tif")
 hhsize_file <- file.path(model_dir, "hhsize.tif")
+boundary_file <- file.path(getwd(), "out", "deterministic", "data", "gov_geo.gpkg")
 tent_points_file <- file.path(
   env$in_dir,
   "tents",
@@ -91,6 +92,7 @@ required_files <- c(
   housing_units_file,
   tent_count_file,
   hhsize_file,
+  boundary_file,
   tent_points_file,
   building_damage_gdb
 )
@@ -337,19 +339,54 @@ if (maximum_hhsize_reconstruction_difference > allocation_tolerance) {
   )
 }
 
-housing_unit_points <- housing_unit_points %>%
+# Cell-centre rasterization can include points just outside the study boundary.
+# Reconstruct the original housing counts first, then limit the published points.
+boundary <- st_read(dsn = boundary_file, quiet = TRUE) |>
+  st_transform(crs = st_crs(housing_unit_points)) |>
+  st_make_valid() |>
+  st_geometry() |>
+  st_union()
+inside <- lengths(st_intersects(housing_unit_points, boundary)) > 0
+excluded_points <- housing_unit_points[!inside, ] |>
+  st_drop_geometry() |>
+  group_by(cell_id) |>
+  summarise(
+    excluded_points = n(),
+    excluded_housing_units = sum(housing_units),
+    .groups = "drop"
+  )
+cell_audit <- cell_audit |>
+  left_join(excluded_points, by = "cell_id") |>
+  mutate(
+    excluded_points = coalesce(excluded_points, 0L),
+    excluded_housing_units = coalesce(excluded_housing_units, 0),
+    eligible_housing_units = point_housing_units - excluded_housing_units
+  )
+if (any(cell_audit$eligible_housing_units <= 0)) {
+  stop("Boundary filtering leaves at least one populated cell without in-boundary housing.")
+}
+
+# Redistribute within affected cells only. Keep the original household-size
+# raster and the allocations in unaffected cells.
+housing_unit_points <- housing_unit_points[inside, ] %>%
   left_join(
     cell_audit %>%
       select(
         cell_id,
         cell_population,
         point_housing_units,
-        people_per_housing_unit
+        people_per_housing_unit,
+        eligible_housing_units,
+        excluded_points
       ),
     by = "cell_id"
   ) %>%
   mutate(
-    allocated_population = housing_units * people_per_housing_unit
+    allocated_population = housing_units * if_else(
+      excluded_points > 0,
+      cell_population / eligible_housing_units,
+      people_per_housing_unit
+    )
   ) %>%
   relocate(housing_unit_point_id)
 
@@ -421,11 +458,11 @@ st_write(
 message(
   "Allocated every positive model cell to ",
   nrow(housing_unit_points),
-  " housing-unit points (",
-  nrow(building_points),
-  " building points and ",
-  nrow(tent_points),
-  " tent points)."
+  " in-boundary housing-unit points."
+)
+message(
+  "Excluded ", sum(cell_audit$excluded_points), " exterior points in ",
+  sum(cell_audit$excluded_points > 0), " populated cells."
 )
 message(
   "Maximum housing-unit reconstruction difference per cell: ",

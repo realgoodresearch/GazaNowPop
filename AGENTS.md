@@ -144,10 +144,11 @@ Before a dated nowcast, record and validate:
    towers or sites, and implausible or negative counts.
 6. Which supplemental results are required. Configure them in `20_results.R`,
    which computes the interzone table before adding age-sex estimates and
-   writes separately named supplemental products. Scripts
-   `25_housing_unit_population.R` and `30_smc_validation.R` are paused because
-   their generated layers were observed outside Gaza. Do not run or use their
-   outputs until the spatial-reference problem has been diagnosed and fixed.
+   writes separately named supplemental products. Run
+   `30_housing_unit_population.R` with the boundary used to build
+   the model grid. Use only regenerated housing-unit outputs that passed the
+   boundary and cell-allocation checks. Keep optional `31_smc_validation.R` paused
+   until it has been run and checked with a regenerated point layer.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,
