@@ -71,9 +71,11 @@
 5. Commit at meaningful, verified milestones with concise imperative subjects.
    Before committing, summarize the proposed commit, current diff, and checks
    performed, then wait for explicit user approval.
-6. After an approved commit, push the branch to its configured `origin`
-   upstream. Confirm the destination if no upstream is configured or the
-   destination is ambiguous.
+6. The upstream for an issue branch is the branch of the same name in
+   `realgoodresearch/GazaNowPop`. Before pushing an approved commit, verify that
+   `origin` points to that repository. Set the upstream on the first push if it
+   is not configured. Confirm the destination if the remote or configured
+   upstream differs from this convention or cannot be verified.
 7. When ready, open a pull request to `main`, link the issue, and report the
    behavior and validation. Do not merge, close issues, delete branches,
    force-push, or rewrite shared history without explicit authorization.
