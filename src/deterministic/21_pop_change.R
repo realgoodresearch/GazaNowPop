@@ -3,9 +3,9 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-baseline_date <- "2025-09-29"
-# baseline_date <- "2026-06-09"
-reference_date <- "2026-07-14"
+# baseline_date <- "2025-09-29"
+baseline_date <- "2026-07-14"
+reference_date <- "2026-10-12"
 #----------------------#
 
 # load libraries
@@ -119,7 +119,7 @@ pop_gov <- summarise_grid_per_governorate(
   rename(pop_change_raw = population) %>%
   mutate(
     pop_change = ifelse(
-      pop_change_raw < 1000,
+      abs(pop_change_raw) < 1000,
       round(pop_change_raw / 100) * 100,
       round(pop_change_raw / 1000) * 1000
     )
@@ -155,7 +155,7 @@ pop_mun <- summarise_grid_per_municipality(
   rename(pop_change_raw = population) %>%
   mutate(
     pop_change = ifelse(
-      pop_change_raw < 1000,
+      abs(pop_change_raw) < 1000,
       round(pop_change_raw / 100) * 100,
       round(pop_change_raw / 1000) * 1000
     )
@@ -192,7 +192,7 @@ pop_nbr <- summarise_grid_per_neighbourhood(
   rename(pop_change_raw = population) %>%
   mutate(
     pop_change = ifelse(
-      pop_change_raw < 1000,
+      abs(pop_change_raw) < 1000,
       round(pop_change_raw / 100) * 100,
       round(pop_change_raw / 1000) * 1000
     )

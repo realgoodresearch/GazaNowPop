@@ -6,6 +6,8 @@ pkgs <- c(
   'jsonlite',
   'here',
   'purrr',
+  'readxl',
+  'xml2',
   'cmdstanr',
   'posterior',
   'bayesplot',

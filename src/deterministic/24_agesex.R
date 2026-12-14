@@ -1,14 +1,12 @@
-# !! WARNING!!
-# This script overwrites existing files:
-# out/deterministic/results/[reference_date]/supplementary_data/pop_gov_[reference_date].csv
-# out/deterministic/results/[reference_date]/supplementary_data/pop_gov_[reference_date].gpkg
+# Run 23_orange_line.R first. This script adds age-sex estimates to that
+# supplemental product without overwriting canonical governorate files.
 
 # cleanup
 rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-07-14"
+reference_date <- "2026-10-12"
 #----------------------#
 
 # load libraries
@@ -36,9 +34,6 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-in_dir <- file.path(getwd(), "in")
-src_dir <- file.path(here::here(), "src", "deterministic")
-data_dir <- file.path(getwd(), "out", "data")
 model_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)
 results_dir <- file.path(
   getwd(),
@@ -60,13 +55,25 @@ gov_agesex <- read.csv(file.path(model_dir, "site_masterlist_gov_agesex.csv"))
 pop_gov_geo <- st_read(file.path(
   results_dir,
   "supplementary_data",
-  paste0("pop_gov_", reference_date, ".gpkg")
+  paste0("pop_gov_orange-yellow_interzone_", reference_date, ".gpkg")
 ))
 
 cols_pop_gov_geo <- names(pop_gov_geo)
 
+gov_agesex <- gov_agesex %>%
+  mutate(ADM2_PCODE = as.character(ADM2_PCODE))
+
+missing_agesex <- setdiff(pop_gov_geo$ADM2_PCODE, gov_agesex$ADM2_PCODE)
+if (length(missing_agesex) > 0) {
+  message(
+    "No age-sex breakdown available for ADM2_PCODE: ",
+    paste(missing_agesex, collapse = ", "),
+    ". Total population estimates will be retained."
+  )
+}
+
 pop_gov_geo_agesex <- pop_gov_geo %>%
-  mutate(ADM2_PCODE = as.integer(ADM2_PCODE)) %>%
+  mutate(ADM2_PCODE = as.character(ADM2_PCODE)) %>%
   left_join(gov_agesex %>% select(-ADM2_EN), by = "ADM2_PCODE") %>%
   mutate(
     girls = pop_raw * F_00_17p,
@@ -115,16 +122,28 @@ pop_gov_geo_agesex <- pop_gov_geo %>%
   ) %>%
   relocate(geom, .after = last_col())
 
-pop_gov_geo_agesex
-
 write.csv(
   pop_gov_geo_agesex %>% st_drop_geometry(),
-  file.path(out_dir, paste0("pop_gov_", reference_date, ".csv")),
+  file.path(
+    out_dir,
+    paste0(
+      "pop_gov_orange-yellow_interzone_agesex_",
+      reference_date,
+      ".csv"
+    )
+  ),
   row.names = FALSE
 )
 
 st_write(
   pop_gov_geo_agesex,
-  file.path(out_dir, paste0("pop_gov_", reference_date, ".gpkg")),
+  file.path(
+    out_dir,
+    paste0(
+      "pop_gov_orange-yellow_interzone_agesex_",
+      reference_date,
+      ".gpkg"
+    )
+  ),
   append = FALSE
 )

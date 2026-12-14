@@ -3,7 +3,7 @@ rm(list = ls())
 gc()
 
 #---- USER OPTIONS ----#
-reference_date <- "2026-07-14"
+reference_date <- as.Date("2026-10-12")
 max_tower_radius <- 2 # max tower radius (km)
 #----------------------#
 
@@ -35,21 +35,27 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
-in_dir <- file.path(getwd(), "in")
+in_dir <- file.path(env$in_dir)
 data_dir <- file.path(getwd(), "out", "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 out_dir <- file.path(getwd(), "out", "deterministic", "model", reference_date)
 dir.create(out_dir, showWarnings = F, recursive = T)
 
 # load functions
+source(here::here("src", "date_utils.R"))
 source(file.path(src_dir, "10_model_fun.R"))
 
 #---- load data ----#
-date_link <- read.csv(file.path(in_dir, "telecoms", "telecoms_date_link.csv"))
+date_link <- read.csv(
+  file.path(in_dir, "telecoms", "telecoms_date_link.csv")
+) %>%
+  mutate(across(c(date, provider1, provider2), parse_input_date))
 
 mastergrid <- rast(file.path(data_dir, "mastergrid.tif"))
-telco1 <- read.csv(file.path(data_dir, "telco1.csv"))
-telco2 <- read.csv(file.path(data_dir, "telco2.csv"))
+telco1 <- read.csv(file.path(data_dir, "telco1.csv")) %>%
+  mutate(date = parse_input_date(date))
+telco2 <- read.csv(file.path(data_dir, "telco2.csv")) %>%
+  mutate(date = parse_input_date(date))
 
 gov_geo <- vect(file.path(data_dir, "gov_geo.gpkg"))
 gov_rast <- rast(file.path(data_dir, "gov_grid.tif"))
@@ -67,11 +73,102 @@ evac <- read.csv(file.path(
 ))
 evac_grid <- rast(file.path(data_dir, "evac_grid.tif"))
 
-evac_buffers <- list()
-lf <- list.files(file.path(data_dir, "evacuation_buffers"))
-for (f in lf) {
-  date <- sub("^.*_(.*)\\.tif$", "\\1", f)
-  evac_buffers[[date]] <- rast(file.path(data_dir, "evacuation_buffers", f))
+evac_buffer_dir <- file.path(data_dir, "evacuation_buffers")
+evac_buffer_manifest_file <- file.path(evac_buffer_dir, "manifest.csv")
+if (!file.exists(evac_buffer_manifest_file)) {
+  stop(
+    "Evacuation-buffer manifest does not exist. Run 00_data.R first: ",
+    evac_buffer_manifest_file
+  )
+}
+evac_buffer_manifest <- read.csv(
+  evac_buffer_manifest_file,
+  colClasses = "character"
+)
+required_buffer_fields <- c("date", "source_file", "raster_file")
+missing_buffer_fields <- setdiff(
+  required_buffer_fields,
+  names(evac_buffer_manifest)
+)
+if (length(missing_buffer_fields) > 0) {
+  stop(
+    "Evacuation-buffer manifest is missing required fields: ",
+    paste(missing_buffer_fields, collapse = ", ")
+  )
+}
+if (nrow(evac_buffer_manifest) == 0) {
+  stop("Evacuation-buffer manifest contains no records.")
+}
+buffer_dates <- as.Date(
+  evac_buffer_manifest$date,
+  format = "%Y-%m-%d"
+)
+if (
+  anyNA(buffer_dates) ||
+    any(format(buffer_dates, "%Y-%m-%d") != evac_buffer_manifest$date)
+) {
+  stop("Evacuation-buffer manifest contains invalid dates.")
+}
+if (anyDuplicated(buffer_dates)) {
+  stop("Evacuation-buffer manifest contains duplicate dates.")
+}
+if (
+  any(
+    basename(evac_buffer_manifest$source_file) !=
+      evac_buffer_manifest$source_file
+  ) ||
+    any(
+      basename(evac_buffer_manifest$raster_file) !=
+        evac_buffer_manifest$raster_file
+    )
+) {
+  stop("Evacuation-buffer manifest file values must be basenames.")
+}
+current_buffer_sources <- list.files(
+  file.path(in_dir, "evacuation_buffers"),
+  pattern = "\\.gpkg$"
+)
+if (
+  !identical(
+    sort(evac_buffer_manifest$source_file),
+    sort(current_buffer_sources)
+  )
+) {
+  stop(
+    "Evacuation-buffer source files differ from the manifest. Run ",
+    "00_data.R before fitting the model."
+  )
+}
+evac_buffer_files <- file.path(
+  evac_buffer_dir,
+  evac_buffer_manifest$raster_file
+)
+missing_buffer_files <- evac_buffer_files[!file.exists(evac_buffer_files)]
+if (length(missing_buffer_files) > 0) {
+  stop(
+    "Evacuation-buffer rasters listed in the manifest do not exist: ",
+    paste(missing_buffer_files, collapse = ", ")
+  )
+}
+evac_buffer_manifest <- evac_buffer_manifest[order(buffer_dates), ]
+evac_buffer_files <- file.path(
+  evac_buffer_dir,
+  evac_buffer_manifest$raster_file
+)
+evac_buffers <- setNames(
+  lapply(evac_buffer_files, rast),
+  evac_buffer_manifest$date
+)
+if (
+  !all(vapply(
+    evac_buffers,
+    compareGeom,
+    logical(1),
+    y = mastergrid,
+    stopOnError = FALSE
+  ))
+) {
+  stop("One or more evacuation-buffer rasters do not match the master grid.")
 }
 
 bldg_destroyed <- rast(file.path(data_dir, "bldg_destroyed.tif"))
@@ -181,15 +278,49 @@ x <- gov_agesex %>%
 # filter to reference date
 telco_dates <- date_link %>%
   filter(date == reference_date) %>%
-  select(provider1, provider2) %>%
-  as.vector()
+  select(provider1, provider2)
+
+if (nrow(telco_dates) != 1) {
+  stop(
+    "Expected exactly one telecoms date-link row for reference date ",
+    reference_date,
+    "; found ",
+    nrow(telco_dates),
+    "."
+  )
+}
 
 telco1 <- telco1 %>%
-  filter(date == telco_dates[1])
+  filter(date == telco_dates$provider1[[1]])
 
 telco2 <- telco2 %>%
-  filter(date == telco_dates[2])
+  filter(date == telco_dates$provider2[[1]])
 
+validate_telco_records <- function(x, provider) {
+  if (nrow(x) == 0) {
+    stop(
+      "No telecoms records found for provider ",
+      provider,
+      " on its linked date for reference date ",
+      reference_date,
+      "."
+    )
+  }
+
+  invalid_coords <- !is.finite(x$latitude) | !is.finite(x$longitude)
+  if (any(invalid_coords)) {
+    stop(
+      "Provider ",
+      provider,
+      " has ",
+      sum(invalid_coords),
+      " record(s) with missing or non-finite coordinates."
+    )
+  }
+}
+
+validate_telco_records(telco1, 1)
+validate_telco_records(telco2, 2)
 
 #---- towers ----#
 towers1_geo <- telco1 |>
@@ -199,6 +330,10 @@ towers1_geo <- telco1 |>
 towers2_geo <- telco2 |>
   distinct(latitude, longitude, .keep_all = TRUE) |>
   st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE)
+
+if (nrow(towers1_geo) == 0 || nrow(towers2_geo) == 0) {
+  stop("At least one provider has no distinct tower locations to model.")
+}
 
 st_write(towers1_geo, file.path(out_dir, "towers1_geo.gpkg"), append = FALSE)
 st_write(towers2_geo, file.path(out_dir, "towers2_geo.gpkg"), append = FALSE)

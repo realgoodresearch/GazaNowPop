@@ -25,13 +25,21 @@ if (dir.exists(env$wd)) {
   stop("Working directory does not exist.")
 }
 
-in_dir <- file.path(getwd(), "in")
+if (dir.exists(env$in_dir)) {
+  in_dir <- env$in_dir
+} else {
+  stop("Input data directory does not exist.")
+}
+
 src_dir <- file.path(here::here(), "src")
 out_dir <- file.path(getwd(), "out", "data")
 dir.create(out_dir, showWarnings = F, recursive = T)
 
+# load functions
+source(file.path(src_dir, "date_utils.R"))
+
 #---- load data ----#
-telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20260714.csv"))
+telecoms <- read.csv(file.path(in_dir, "telecoms", "telecoms_20261016.csv"))
 
 gov_geo <- st_read(file.path(
   in_dir,
@@ -46,7 +54,8 @@ mun_geo <- st_read(file.path(
   "OCHA",
   "Municipalities",
   "GazaMunicipalities.shp"
-))
+)) |>
+  st_transform(32636)
 nbr_geo <- st_read(file.path(
   in_dir,
   "admin_boundaries",
@@ -69,10 +78,42 @@ evac_geo <- st_read(file.path(
 ))
 
 evac_buffers <- list()
-lf <- list.files(file.path("in", "evacuation_buffers"))
-for (f in lf) {
-  date <- sub("^.*_(.*)\\.gpkg$", "\\1", f)
-  evac_buffers[[date]] <- st_read(file.path("in", "evacuation_buffers", f))
+lf <- list.files(
+  file.path(in_dir, "evacuation_buffers"),
+  pattern = "\\.gpkg$"
+)
+if (length(lf) == 0) {
+  stop("No evacuation-buffer GeoPackages found in the input directory.")
+}
+buffer_date_strings <- sub("^.*_(.*)\\.gpkg$", "\\1", lf)
+buffer_dates <- as.Date(buffer_date_strings, format = "%Y-%m-%d")
+if (
+  anyNA(buffer_dates) ||
+    any(format(buffer_dates, "%Y-%m-%d") != buffer_date_strings)
+) {
+  stop("Could not parse an ISO date from every evacuation-buffer filename.")
+}
+if (anyDuplicated(buffer_dates)) {
+  stop("Evacuation-buffer filenames contain duplicate dates.")
+}
+evac_buffer_manifest <- data.frame(
+  date = format(buffer_dates, "%Y-%m-%d"),
+  source_file = lf,
+  raster_file = paste0(
+    "evac_buffer_",
+    format(buffer_dates, "%Y-%m-%d"),
+    ".tif"
+  )
+) |>
+  arrange(date)
+
+for (i in seq_len(nrow(evac_buffer_manifest))) {
+  d <- evac_buffer_manifest$date[[i]]
+  f <- evac_buffer_manifest$source_file[[i]]
+  evac_buffers[[d]] <- st_read(
+    file.path(in_dir, "evacuation_buffers", f)
+  ) |>
+    st_zm(drop = TRUE, what = "ZM")
 }
 
 st_layers(
@@ -112,8 +153,10 @@ tent_pnts <- st_read(
     # "UNOSAT_Gaza_IDP_Tent_points_20251212.gpkg"
     # "UNOSAT_Gaza_IDP_Tent_points_20260111.gpkg"
     # "merged_tents_20260220_v1.gpkg"
-    "UNOSAT_Gaza_IDP_Tent_points_20260327.gpkg"
+    # "UNOSAT_Gaza_IDP_Tent_points_20260327.gpkg"
     # "all_preds_new_20260405.gpkg"
+    # "gaza_tent_points_20260805.gpkg"
+    "gaza_tent_points_20261016.gpkg"
   )
 )
 
@@ -237,7 +280,7 @@ telecoms <- telecoms |>
       provider == "P1" ~ 1,
       provider == "P2" ~ 2
     ),
-    date = as.Date(date, format = "%m/%d/%Y")
+    date = parse_input_date(date)
   ) %>%
   filter(latitude < 31.6 & longitude < 34.57) # select inside Gaza
 
@@ -334,8 +377,18 @@ dir.create(
   recursive = T
 )
 for (d in names(evac_buffers)) {
-  evac_buffer_vect <- vect(evac_buffers[[d]]) |>
-    project(mastergrid)
+  evac_buffer_geo <- evac_buffers[[d]] |>
+    st_transform(st_crs(mastergrid)) |>
+    st_make_valid()
+
+  if (any(st_is_empty(evac_buffer_geo))) {
+    stop("Evacuation buffer contains empty geometry for date: ", d)
+  }
+  if (any(!st_is_valid(evac_buffer_geo))) {
+    stop("Evacuation buffer contains invalid geometry for date: ", d)
+  }
+
+  evac_buffer_vect <- vect(evac_buffer_geo)
 
   evac_buffer_vect$id <- 1
 
@@ -343,10 +396,21 @@ for (d in names(evac_buffers)) {
   plot(evac_buffer_grid)
   writeRaster(
     evac_buffer_grid,
-    file.path(out_dir, "evacuation_buffers", paste0("evac_buffer_", d, ".tif")),
+    file.path(
+      out_dir,
+      "evacuation_buffers",
+      evac_buffer_manifest$raster_file[
+        evac_buffer_manifest$date == d
+      ]
+    ),
     overwrite = T
   )
 }
+write.csv(
+  evac_buffer_manifest,
+  file.path(out_dir, "evacuation_buffers", "manifest.csv"),
+  row.names = FALSE
+)
 
 # evacuation orders
 dir.create(
