@@ -5,6 +5,10 @@ gc()
 #---- USER OPTIONS ----#
 reference_date <- "2026-10-12"
 overwrite <- TRUE
+interzone_file <- NULL # Set to the interzone GeoPackage to publish this supplement.
+include_agesex <- FALSE # Also requires the cleaned site masterlist from step 01.
+baseline_date <- NULL # Set to an available baseline date to publish change.
+validation_file <- NULL # Set only to a validation CSV for the reference date.
 #----------------------#
 
 # load libraries
@@ -46,6 +50,28 @@ population <- rast(population_file)
 pop_bldgs <- rast(file.path(model_dir, "pop_bldgs.tif"))
 pop_tents <- rast(file.path(model_dir, "pop_tents.tif"))
 
+# Check requested supplemental inputs before writing results.
+site_masterlist_file <- file.path(data_dir, "sites", "site_masterlist_clean.csv")
+if (!is.null(interzone_file) && !file.exists(interzone_file)) {
+  stop("Interzone file does not exist: ", interzone_file)
+}
+if (include_agesex && (is.null(interzone_file) || !file.exists(site_masterlist_file))) {
+  stop("Age-sex results require interzone_file and the cleaned site masterlist from step 01.")
+}
+
+if (!is.null(baseline_date)) {
+  baseline_file <- file.path(dirname(out_dir), baseline_date, "supplementary_data",
+                             paste0("pop_grid_", baseline_date, ".tif"))
+  if (!file.exists(baseline_file)) stop("Baseline grid does not exist: ", baseline_file)
+  baseline <- rast(baseline_file)
+  if (!compareGeom(population, baseline, stopOnError = FALSE)) {
+    stop("Population grids differ. Use estimates on the same grid.")
+  }
+}
+if (!is.null(validation_file) && !file.exists(validation_file)) {
+  stop("Validation file does not exist: ", validation_file)
+}
+
 # Publish the original grid alongside the administrative results.
 supp_dir <- file.path(out_dir, "supplementary_data")
 dir.create(path = supp_dir, recursive = TRUE, showWarnings = FALSE)
@@ -55,13 +81,17 @@ stopifnot(file.copy(
   overwrite = overwrite
 ))
 
+# Read the governorate grid and boundaries once for standard and interzone results.
+gov_grid <- rast(file.path(data_dir, "gov_grid.tif"))
+gov_geo <- st_read(file.path(data_dir, "gov_geo.gpkg"), quiet = TRUE)
+
 # Summarize total population and housing shares by governorate.
 pop_gov <- summarise_population_by_area(
   population = population,
   pop_bldgs = pop_bldgs,
   pop_tents = pop_tents,
-  boundary = st_read(file.path(data_dir, "gov_geo.gpkg"), quiet = TRUE),
-  zones = rast(file.path(data_dir, "gov_grid.tif")),
+  boundary = gov_geo,
+  zones = gov_grid,
   reference_date = reference_date,
   summarise_grid = summarise_grid_per_governorate,
   code = "ADM2_PCODE",
@@ -70,12 +100,14 @@ pop_gov <- summarise_population_by_area(
 )
 
 # Summarize total population and housing shares by municipality.
+mun_geo <- st_read(file.path(data_dir, "mun_geo.gpkg"), quiet = TRUE)
+mun_grid <- rast(file.path(data_dir, "mun_grid.tif"))
 pop_mun <- summarise_population_by_area(
   population = population,
   pop_bldgs = pop_bldgs,
   pop_tents = pop_tents,
-  boundary = st_read(file.path(data_dir, "mun_geo.gpkg"), quiet = TRUE),
-  zones = rast(file.path(data_dir, "mun_grid.tif")),
+  boundary = mun_geo,
+  zones = mun_grid,
   reference_date = reference_date,
   summarise_grid = summarise_grid_per_municipality,
   code = "ADM3_PCODE",
@@ -84,15 +116,101 @@ pop_mun <- summarise_population_by_area(
 )
 
 # Summarize total population and housing shares by neighbourhood.
+nbr_geo <- st_read(file.path(data_dir, "nbr_geo.gpkg"), quiet = TRUE)
+nbr_grid <- rast(file.path(data_dir, "nbr_grid.tif"))
 pop_nbr <- summarise_population_by_area(
   population = population,
   pop_bldgs = pop_bldgs,
   pop_tents = pop_tents,
-  boundary = st_read(file.path(data_dir, "nbr_geo.gpkg"), quiet = TRUE),
-  zones = rast(file.path(data_dir, "nbr_grid.tif")),
+  boundary = nbr_geo,
+  zones = nbr_grid,
   reference_date = reference_date,
   summarise_grid = summarise_grid_per_neighbourhood,
   code = "ADM4_PCODE",
   output_stem = file.path(supp_dir, paste0("pop_nbr_", reference_date)),
   overwrite = overwrite
 )
+
+# Publish the interzone table before adding the optional age-sex breakdown.
+if (!is.null(interzone_file)) {
+  interzone_results <- summarise_interzone(
+    pop_grid = population,
+    pop_gov_geo = pop_gov,
+    interzone_file = interzone_file,
+    gov_grid = gov_grid,
+    gov_geo = gov_geo,
+    reference_date = reference_date,
+    output_stem = file.path(supp_dir, paste0("pop_gov_orange-yellow_interzone_", reference_date)),
+    overwrite = overwrite
+  )
+}
+
+if (include_agesex) {
+  source(file.path(src_dir, "01_data_site_masterlist_fun.R"))
+  gov_agesex <- summarise_site_agesex(
+    input_file = site_masterlist_file,
+    output_file = file.path(supp_dir, "site_masterlist_gov_agesex.csv")
+  )
+  agesex_results <- add_agesex_results(
+    pop_gov_geo = interzone_results,
+    gov_agesex = gov_agesex,
+    output_stem = file.path(supp_dir, paste0("pop_gov_orange-yellow_interzone_agesex_", reference_date)),
+    overwrite = overwrite
+  )
+}
+
+# Compare to a baseline and publish change at each administrative level.
+if (!is.null(baseline_date)) {
+  change_dir <- file.path(supp_dir, paste0("pop_change_", gsub("-", "", baseline_date)))
+  dir.create(path = change_dir, recursive = TRUE, showWarnings = FALSE)
+  change <- calculate_population_change(
+    current = population,
+    baseline = baseline,
+    output_file = file.path(change_dir, paste0("pop_grid_change_", reference_date, ".tif")),
+    overwrite = overwrite
+  )
+  writeLines(
+    c("Estimates of population change were calculated for the reference date relative to the baseline date defined below.",
+      "", paste("Reference date:", reference_date), paste("Baseline date:", baseline_date)),
+    file.path(change_dir, "README.txt")
+  )
+  change_gov <- summarise_population_change(
+    change = change,
+    boundary = gov_geo,
+    zones = gov_grid,
+    reference_date = reference_date,
+    summarise_grid = summarise_grid_per_governorate,
+    output_stem = file.path(change_dir, paste0("pop_change_gov_", reference_date)),
+    overwrite = overwrite
+  )
+  change_mun <- summarise_population_change(
+    change = change,
+    boundary = mun_geo,
+    zones = mun_grid,
+    reference_date = reference_date,
+    summarise_grid = summarise_grid_per_municipality,
+    output_stem = file.path(change_dir, paste0("pop_change_mun_", reference_date)),
+    overwrite = overwrite
+  )
+  change_nbr <- summarise_population_change(
+    change = change,
+    boundary = nbr_geo,
+    zones = nbr_grid,
+    reference_date = reference_date,
+    summarise_grid = summarise_grid_per_neighbourhood,
+    output_stem = file.path(change_dir, paste0("pop_change_nbr_", reference_date)),
+    overwrite = overwrite
+  )
+}
+
+# Compare the current neighbourhood results with matching validation data.
+if (!is.null(validation_file)) {
+  qc_dir <- file.path(out_dir, "quality_control")
+  dir.create(path = qc_dir, recursive = TRUE, showWarnings = FALSE)
+  quality_control <- compare_neighbourhood_validation(
+    neighbourhoods = pop_nbr,
+    validation_file = validation_file,
+    output_file = file.path(qc_dir, paste0("pop_val_nbr_", reference_date, ".gpkg")),
+    overwrite = overwrite
+  )
+}

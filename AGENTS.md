@@ -14,7 +14,8 @@
   - `src/bayesian/00_data.R`: prepare the legacy Bayesian inputs in `out/bayesian/data`,
     including flood and storm-vulnerability covariates.
   - `src/deterministic/01_data_site_masterlist.R`: prepare site records and
-    polygons in `out/deterministic/data/sites`. Run before `24_agesex.R`.
+    polygons in `out/deterministic/data/sites`. Run before requesting
+    age-sex results in `20_results.R`.
   - `src/deterministic/`: fit the deterministic nowcast and produce summaries,
     change estimates, quality-control outputs, and demographic products.
   - `src/bayesian/`: fit and evaluate versioned Stan models, run
@@ -141,9 +142,9 @@ Before a dated nowcast, record and validate:
 5. Required files, columns, date coverage, provider codes, administrative IDs,
    CRS, geometry types, invalid or empty geometries, missing values, duplicate
    towers or sites, and implausible or negative counts.
-6. Which downstream scripts are required. Run `23_orange_line.R` before
-   `24_agesex.R`; they write separately named supplemental products and do not
-   replace the canonical governorate population files. Scripts
+6. Which supplemental results are required. Configure them in `20_results.R`,
+   which computes the interzone table before adding age-sex estimates and
+   writes separately named supplemental products. Scripts
    `25_housing_unit_population.R` and `30_smc_validation.R` are paused because
    their generated layers were observed outside Gaza. Do not run or use their
    outputs until the spatial-reference problem has been diagnosed and fixed.
