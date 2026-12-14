@@ -69,6 +69,10 @@ pop_grid_baseline <- rast(
   )
 )
 
+if (!compareGeom(pop_grid_reference, pop_grid_baseline, stopOnError = FALSE)) {
+  stop("Population grids have different geometry; use estimates on the same grid.")
+}
+
 gov_grid <- rast(file.path(data_dir, "gov_grid.tif"))
 gov_geo <- st_read(file.path(data_dir, "gov_geo.gpkg"))
 
