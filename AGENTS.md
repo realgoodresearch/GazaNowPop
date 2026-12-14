@@ -26,10 +26,8 @@
 ## Communication and authorization
 
 - Keep explanations and status reports concise unless the user requests detail.
-- Treat a user message ending in a question mark as a request for an answer,
-  not as authorization to inspect files, run commands, edit code, or start a
-  workflow. Follow an action only when the question also contains an explicit
-  command.
+- A question authorizes the read-only checks needed to answer it. Make edits
+  or start a workflow only when the user requests that work.
 - Do not expand a review or diagnostic request into an implementation or a
   model run without authorization.
 - Before a new data or model run, establish the intended reference date, input
@@ -47,6 +45,11 @@
 - Treat telecommunications records, site-management data, population
   estimates, and fine-scale spatial outputs as sensitive humanitarian data.
   Show only the minimum record-level detail needed for the task.
+- For telecom questions, run calculations locally and inspect only the
+  minimum aggregate results needed to answer. Do not open, preview, or print
+  raw records or record-level outputs. If direct inspection is necessary,
+  ask the user first, explain why, and propose an alternative that avoids
+  viewing the records.
 - Do not commit external inputs, GeoPackages, shapefiles, rasters, fitted model
   objects, logs, or generated outputs unless the user explicitly requests a
   reviewed exception. The tracked files under `data/evacuation_orders/` are
@@ -54,6 +57,14 @@
 - Never overwrite or delete source datasets. Before a script that writes with
   `overwrite = TRUE` or `append = FALSE`, resolve and report its input and
   output paths and confirm that replacing generated output is intended.
+- Treat raw telecom exports, existing input snapshots, and the existing date
+  links as read-only during import. Write reviewed imports to new files and
+  keep coordinate repairs out of the source exports.
+- Keep the co-location register at `data/telecoms/colocation_register.csv` in the external project data directory
+  and import audits with private telecom data.
+  Register decisions apply to a specific provider and observation date.
+  When given a register path, previews append newly detected groups as
+  `review`. Pending review entries do not authorize combining subscriber counts.
 - Preserve CRS metadata, geometry validity, Arabic text encoding, and existing
   administrative identifiers. Use an appropriate projected CRS for distance,
   buffer, and area operations.
@@ -162,6 +173,17 @@ reconstruct the model's housing inputs. Use `grid_version <- "historical"` and
 `coverage_version <- NULL` throughout to reproduce the original workflow.
 Keep both dates on the same grid and coverage version for population change.
 Step `20` publishes grid metadata alongside results.
+
+Step `00` writes telecom quality checks under the workflow's
+`private/telecom_quality/` directory. Keep provider-level counts and warnings
+internal. Step `20` can publish the neighbourhood share of model-available
+housing covered by either provider's modelled catchments. This does not
+measure observed signal coverage.
+
+To import new telecom observations, run `src/deterministic/000_telco_import.R`.
+Set the source paths, providers, observation dates and any new date links in its
+USER OPTIONS. Preview first, then set `output_filename` to write a new snapshot.
+Select that snapshot and its date-link file in `00_data.R`.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
 failures, output paths, and checks appropriate to the workflow. At minimum,
