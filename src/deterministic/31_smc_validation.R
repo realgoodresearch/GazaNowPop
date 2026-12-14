@@ -1,6 +1,5 @@
 # Recover SMC BLDA site polygons and compare reported population estimates.
 # Optional validation. Use a regenerated housing-unit layer from step 30.
-# This workflow remains paused pending verification with that layer.
 
 # cleanup
 rm(list = ls())
@@ -8,7 +7,10 @@ gc()
 
 #---- USER OPTIONS ----#
 reference_date <- "2026-10-12"
-smc_input_dir <- "/data/projects/gazanowpop/data/smc"
+coverage_version <- NULL # Use "coastal-tents-v1" for the coastal candidate.
+source_workbook <- "/data/projects/gazanowpop/data/smc/12GHC_BLDA sites.xlsx"
+population_grid_file <- NULL # Override to use an explicit matching population raster.
+housing_unit_population_file <- NULL # Override to use an explicit step 30 GeoPackage.
 #----------------------#
 
 # load libraries
@@ -25,17 +27,9 @@ source(here::here(".env"), local = env)
 dir.create(env$wd, showWarnings = FALSE, recursive = TRUE)
 setwd(env$wd)
 
-data_dir <- file.path(getwd(), "out", "data")
-out_dir <- file.path(data_dir, "smc")
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-
-results_dir <- file.path(
-  getwd(),
-  "out",
-  "deterministic",
-  "results",
-  reference_date
-)
+workflow_dir <- file.path(env$wd, "out", "deterministic")
+if (!is.null(coverage_version)) workflow_dir <- file.path(workflow_dir, coverage_version)
+results_dir <- file.path(workflow_dir, "results", reference_date)
 comparison_dir <- file.path(
   results_dir,
   "supplementary_data",
@@ -44,13 +38,11 @@ comparison_dir <- file.path(
 dir.create(comparison_dir, showWarnings = FALSE, recursive = TRUE)
 
 # files
-source_workbook <- file.path(smc_input_dir, "12GHC_BLDA sites.xlsx")
-sites_gpkg <- file.path(out_dir, "12GHC_BLDA_sites.gpkg")
-population_grid_file <- file.path(
-  results_dir,
-  "supplementary_data",
-  paste0("pop_grid_", reference_date, ".tif")
-)
+sites_gpkg <- file.path(comparison_dir, "12GHC_BLDA_sites.gpkg")
+if (is.null(population_grid_file)) {
+  population_grid_file <- file.path(results_dir, "supplementary_data",
+                                    paste0("pop_grid_", reference_date, ".tif"))
+}
 comparison_csv <- file.path(
   comparison_dir,
   paste0("12GHC_BLDA_population_comparison_", reference_date, ".csv")
@@ -59,12 +51,12 @@ comparison_gpkg <- file.path(
   comparison_dir,
   paste0("12GHC_BLDA_population_comparison_", reference_date, ".gpkg")
 )
-housing_unit_population_file <- file.path(
-  results_dir,
-  "supplementary_data",
-  "housing_unit_population",
-  paste0("housing_unit_population_", reference_date, ".gpkg")
-)
+if (is.null(housing_unit_population_file)) {
+  housing_unit_population_file <- file.path(
+    results_dir, "supplementary_data", "housing_unit_population",
+    paste0("housing_unit_population_", reference_date, ".gpkg")
+  )
+}
 housing_unit_allocation_gpkg <- file.path(
   comparison_dir,
   paste0("12GHC_BLDA_housing_unit_population_", reference_date, ".gpkg")
@@ -90,6 +82,27 @@ if (!file.exists(housing_unit_population_file)) {
     "30_housing_unit_population.R first: ",
     housing_unit_population_file
   )
+}
+
+# Verify the exact raster and point layer before using either for comparison.
+provenance_file <- paste0(tools::file_path_sans_ext(housing_unit_population_file), "_provenance.csv")
+if (!file.exists(provenance_file)) {
+  stop("Housing-unit provenance is missing. Regenerate the point layer with step 30.")
+}
+provenance <- read.csv(provenance_file, colClasses = "character")
+expected_version <- if (is.null(coverage_version)) "historical" else coverage_version
+if (nrow(provenance) != 1L ||
+    !identical(provenance$reference_date, reference_date) ||
+    !identical(provenance$coverage_version, expected_version) ||
+    !identical(provenance$population_md5, unname(tools::md5sum(population_grid_file))) ||
+    !identical(provenance$housing_points_md5, unname(tools::md5sum(housing_unit_population_file)))) {
+  stop("The point layer and population raster must match the date, coverage version, and files recorded by step 30.")
+}
+population_grid <- rast(population_grid_file)
+point_layers <- st_layers(housing_unit_population_file, do_count = FALSE)
+point_layer <- match("housing_unit_population", point_layers$name)
+if (is.na(point_layer) || !isTRUE(point_layers$crs[[point_layer]] == st_crs(crs(population_grid)))) {
+  stop("Housing-unit points and population grid have different or missing CRSs.")
 }
 
 #---- cleaning functions ----#
@@ -350,7 +363,6 @@ message("Wrote recovered SMC site polygons to: ", sites_gpkg)
 
 #---- population-grid comparison ----#
 
-population_grid <- rast(population_grid_file)
 if (!same.crs(vect(site_polygons), population_grid)) {
   stop("Recovered site polygons and population grid have different CRSs.")
 }

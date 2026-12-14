@@ -6,7 +6,7 @@ gc()
 
 #---- USER OPTIONS ----#
 reference_date <- "2026-10-12"
-tent_date <- "20261016"
+tent_date <- "2026-10-16"
 reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
 total_allocation_tolerance <- 1e-2
@@ -51,7 +51,7 @@ boundary_file <- file.path(workflow_dir, "data", "gov_geo.gpkg")
 tent_points_file <- file.path(
   env$in_dir,
   "tents",
-  paste0("gaza_tent_points_", tent_date, ".gpkg")
+  paste0("gaza_tent_points_", format(as.Date(tent_date), "%Y%m%d"), ".gpkg")
 )
 building_damage_gdb <- file.path(
   env$in_dir,
@@ -65,6 +65,7 @@ output_gpkg <- file.path(
   out_dir,
   paste0("housing_unit_population_", reference_date, ".gpkg")
 )
+provenance_file <- paste0(tools::file_path_sans_ext(output_gpkg), "_provenance.csv")
 cell_audit_csv <- file.path(
   out_dir,
   paste0("housing_unit_population_cell_audit_", reference_date, ".csv")
@@ -444,6 +445,22 @@ st_write(
   output_gpkg,
   layer = "housing_unit_population",
   delete_dsn = TRUE
+)
+
+# Record the inputs needed to verify this allocation in step 31.
+write.csv(
+  x = data.frame(
+    reference_date = reference_date,
+    coverage_version = if (is.null(coverage_version)) "historical" else coverage_version,
+    population_md5 = unname(tools::md5sum(population_file)),
+    housing_points_md5 = unname(tools::md5sum(output_gpkg)),
+    tent_date = tent_date,
+    tent_file = basename(tent_points_file),
+    building_file = basename(building_damage_gdb),
+    building_layer = building_damage_layer
+  ),
+  file = provenance_file,
+  row.names = FALSE
 )
 
 message(

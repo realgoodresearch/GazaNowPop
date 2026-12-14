@@ -147,12 +147,13 @@ Before a dated nowcast, record and validate:
    writes separately named supplemental products. Run
    `30_housing_unit_population.R` with the boundary used to build
    the model grid. Use only regenerated housing-unit outputs that passed the
-   boundary and cell-allocation checks. Keep optional `31_smc_validation.R` paused
-   until it has been run and checked with a regenerated point layer.
+   boundary and cell-allocation checks. Run optional `31_smc_validation.R`
+   with the matching population raster, regenerated point layer and provenance
+   CSV, and the intended SMC workbook.
 
 For the coastal coverage candidate, set `coastal_tent_file` in
 `00_data.R` to the approved tent inventory. Set `coverage_version` to
-`"coastal-tents-v1"` in steps `10`, `20`, and `30` to use the matching
+`"coastal-tents-v1"` in steps `10`, `20`, `30`, and optional `31` to use the matching
 inputs and outputs. Compare against the historical workflow before adoption.
 
 After a run, report the exact parameters and inputs, elapsed time, warnings or
