@@ -52,7 +52,7 @@ For a stand-alone analysis, reuse the dated gridded estimates or source the rele
 The separate [Bayesian workflow](src/bayesian) starts with [its own data preparation script](src/bayesian/00_data.R) and keeps its prepared data under `<wd>/out/bayesian/data`.
 
 # License
-Copyright (c) 2026 Real Good Research Limited.  
+Copyright (c) 2026 Real Good Research Global CIC.  
 This project is licensed under the [GNU GPL v3](LICENSE).  
 
 # Acknowledgements
@@ -61,5 +61,5 @@ This work was funded through the UN humanitarian fund for Gaza via [Acted](https
 # Author
 Douglas R. Leasure, PhD.  
 Director and Research Data Scientist  
-Real Good Research Ltd.  
+Real Good Research Global CIC  
 [https://realgoodresearch.com](https://realgoodresearch.com)  
