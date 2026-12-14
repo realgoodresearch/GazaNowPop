@@ -361,3 +361,30 @@ compare_neighbourhood_validation <- function(neighbourhoods, validation_file,
   }
   result
 }
+
+# Report the share of model-available housing inside either provider's catchments.
+summarise_housing_coverage <- function(housing_mask, coverage_mask, neighbourhoods,
+                                       zones, reference_date, output_stem = NULL,
+                                       overwrite = FALSE) {
+  if (!terra::compareGeom(housing_mask, coverage_mask, zones, stopOnError = FALSE)) {
+    stop("Housing, coverage and neighbourhood grids must align.")
+  }
+  covered_housing <- housing_mask * coverage_mask
+  total <- summarise_grid_per_neighbourhood(housing_mask, neighbourhoods, zones,
+                                           reference_date)
+  covered <- summarise_grid_per_neighbourhood(covered_housing, neighbourhoods, zones,
+                                             reference_date)
+  result <- total |>
+    mutate(
+      share_available_housing_covered = if_else(
+        population > 0,
+        covered$population[match(ADM4_PCODE, covered$ADM4_PCODE)] / population,
+        NA_real_
+      )
+    ) |>
+    select(-population)
+  if (!is.null(output_stem)) {
+    write_result_table(result, output_stem, overwrite = overwrite)
+  }
+  result
+}

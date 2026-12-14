@@ -61,7 +61,10 @@ evac_buffers <- read_evacuation_buffers(
 
 # The linked provider observation dates may differ from the estimate date.
 date_link <- read.csv(file.path(data_dir, "telecoms_date_link.csv")) |>
-  mutate(across(c(date, provider1, provider2), parse_input_date))
+  mutate(
+    date = parse_input_date(date),
+    across(c(provider1, provider2), ~ parse_input_date(.x, allow_missing = TRUE))
+  )
 telco1 <- read.csv(file.path(data_dir, "telco1.csv")) |>
   mutate(date = parse_input_date(date))
 telco2 <- read.csv(file.path(data_dir, "telco2.csv")) |>
@@ -142,6 +145,11 @@ distribution2 <- distribute_subscribers(
   overwrite = overwrite
 )
 coverage_mask <- (!is.na(distribution1$zones) | !is.na(distribution2$zones)) + 0
+writeRaster(
+  x = coverage_mask,
+  filename = file.path(out_dir, "coverage_mask.tif"),
+  overwrite = overwrite
+)
 
 # Estimate gridded population, then split it between buildings and tents.
 population <- estimate_population(

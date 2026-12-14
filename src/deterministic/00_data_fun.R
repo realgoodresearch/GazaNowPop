@@ -313,3 +313,111 @@ write_admin_layer <- function(boundary, grid, output_stem, overwrite = FALSE) {
   write.csv(x = st_drop_geometry(boundary), file = paste0(output_stem, "_geo.csv"),
             row.names = FALSE)
 }
+
+# Compare each linked observation with prior dates from the same provider.
+assess_telecom_inputs <- function(input_file, date_link_file, reference_date,
+                                  governorate_file, baseline_dates = 3L,
+                                  drop_threshold = 0.20) {
+  if (baseline_dates < 1 || drop_threshold <= 0 || drop_threshold >= 1) {
+    stop("Use at least one telecom baseline date and a drop threshold between zero and one.")
+  }
+  raw <- read.csv(input_file)
+  required <- c("provider", "date", "latitude", "longitude", "number_of_subscriptions")
+  if (!all(required %in% names(raw))) stop("The telecom export is missing required columns.")
+  raw$date <- parse_input_date(raw$date)
+  links <- read.csv(date_link_file)
+  linked <- links[parse_input_date(links$date) == as.Date(reference_date), ]
+  if (nrow(linked) != 1L || !all(c("provider1", "provider2") %in% names(linked))) {
+    stop("Expected one complete telecom date link for ", reference_date, ".")
+  }
+  if (anyNA(linked[c("provider1", "provider2")])) {
+    stop("Both provider dates are required for preparation. Single-provider estimation is not enabled.")
+  }
+  boundaries <- st_transform(st_read(governorate_file, quiet = TRUE), 4326)
+  summaries <- lapply(1:2, function(i) {
+    provider <- paste0("P", i)
+    date <- parse_input_date(linked[[paste0("provider", i)]])
+    feed <- raw[which(raw$provider == provider), ]
+    dates <- sort(unique(feed$date[feed$date < date]), decreasing = TRUE)
+    prior <- head(dates, baseline_dates)
+    feed <- feed[feed$date %in% c(date, prior), ]
+
+    # Match the model's source filter, but flag invalid coordinates before dropping rows.
+    valid_xy <- is.finite(feed$latitude) & is.finite(feed$longitude) &
+      abs(feed$latitude) <= 90 & abs(feed$longitude) <= 180
+    eligible <- valid_xy & feed$latitude < 31.6 & feed$longitude < 34.57
+    valid_count <- is.finite(feed$number_of_subscriptions) & feed$number_of_subscriptions >= 0
+    duplicate <- rep(FALSE, nrow(feed))
+    duplicate[eligible] <- duplicated(feed[eligible, c("date", "latitude", "longitude")])
+    current <- feed$date == date
+    issues <- c(
+      missing_records = as.integer(!any(current & eligible)),
+      invalid_coordinates = sum(current & !valid_xy),
+      invalid_counts = sum(current & eligible & !valid_count),
+      duplicate_locations = sum(current & duplicate),
+      no_positive_subscribers = as.integer(!any(
+        current & eligible & valid_count & feed$number_of_subscriptions > 0
+      ))
+    )
+
+    # An invalid prior observation cannot establish a reliable baseline.
+    bad_dates <- unique(feed$date[!valid_xy | (eligible & !valid_count) | duplicate])
+    usable_prior <- prior[!prior %in% bad_dates]
+    clean <- feed[eligible & valid_count & !duplicate, ]
+    clean$tower <- paste(clean$longitude, clean$latitude)
+    clean$region <- rep("unassigned", nrow(clean))
+    if (nrow(clean)) {
+      points <- st_as_sf(clean, coords = c("longitude", "latitude"), crs = 4326)
+      hits <- st_intersects(points, boundaries)
+      region <- vapply(hits, function(hit) {
+        if (length(hit) == 1L) as.character(boundaries$PCODE[hit]) else "unassigned"
+      }, character(1))
+      clean$region <- region
+    }
+    count <- function(x) c(towers = length(unique(x$tower)),
+                           subscribers = sum(x$number_of_subscriptions))
+    regions <- c("all", sort(unique(c(as.character(boundaries$PCODE), "unassigned"))))
+    bind_rows(lapply(regions, function(region) {
+      rows <- if (region == "all") clean else clean[clean$region == region, ]
+      now <- rows[rows$date == date, ]
+      stats <- count(now)
+      previous_date <- if (length(prior)) prior[1] else as.Date(NA)
+      previous_ok <- length(prior) > 0L && previous_date %in% usable_prior
+      previous <- rows[which(previous_ok & rows$date == previous_date), ]
+      previous_stats <- if (previous_ok) count(previous) else c(towers = NA, subscribers = NA)
+      baseline <- if (length(usable_prior)) {
+        apply(vapply(seq_along(usable_prior), function(j) {
+          count(rows[rows$date == usable_prior[j], ])
+        }, numeric(2)), 1, median)
+      } else c(towers = NA, subscribers = NA)
+      flagged <- any(stats < (1 - drop_threshold) * previous_stats |
+                       stats < (1 - drop_threshold) * baseline, na.rm = TRUE)
+      matched <- intersect(now$tower, previous$tower)
+
+      data.frame(
+        provider = provider, observation_date = date, region = region,
+        towers = unname(stats["towers"]), subscribers = unname(stats["subscribers"]),
+        previous_date = previous_date, previous_usable = previous_ok,
+        previous_towers = unname(previous_stats["towers"]),
+        previous_subscribers = unname(previous_stats["subscribers"]),
+        lost_towers = if (previous_ok) length(setdiff(previous$tower, now$tower)) else NA,
+        new_towers = if (previous_ok) length(setdiff(now$tower, previous$tower)) else NA,
+        matched_tower_subscriber_change = if (length(matched)) {
+          sum(now$number_of_subscriptions[now$tower %in% matched]) -
+            sum(previous$number_of_subscriptions[previous$tower %in% matched])
+        } else NA_real_,
+        usable_baseline_dates = paste(usable_prior, collapse = ";"),
+        baseline_towers = unname(baseline["towers"]),
+        baseline_subscribers = unname(baseline["subscribers"]),
+        drop_threshold = drop_threshold, drop_flag = flagged,
+        missing_records = issues["missing_records"],
+        invalid_coordinates = issues["invalid_coordinates"],
+        invalid_counts = issues["invalid_counts"],
+        duplicate_locations = issues["duplicate_locations"],
+        no_positive_subscribers = issues["no_positive_subscribers"],
+        checks_passed = !any(issues > 0)
+      )
+    }))
+  })
+  bind_rows(summaries) |> mutate(reference_date = as.Date(reference_date), .before = 1)
+}

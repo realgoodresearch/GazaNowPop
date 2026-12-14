@@ -154,6 +154,22 @@ pop_nbr <- summarise_population_by_area(
   overwrite = overwrite
 )
 
+# Publish modelled catchment coverage without exposing either provider's data.
+coverage_file <- file.path(model_dir, "coverage_mask.tif")
+if (file.exists(coverage_file)) {
+  housing_coverage <- summarise_housing_coverage(
+    housing_mask = rast(file.path(model_dir, "mask.tif")),
+    coverage_mask = rast(coverage_file),
+    neighbourhoods = nbr_geo,
+    zones = nbr_grid,
+    reference_date = reference_date,
+    output_stem = file.path(supp_dir, paste0("modelled_housing_coverage_nbr_", reference_date)),
+    overwrite = overwrite
+  )
+} else {
+  message("Modelled housing coverage is unavailable for this model output. Run step 10 to create it.")
+}
+
 # Publish the interzone table before adding the optional age-sex breakdown.
 if (!is.null(interzone_file)) {
   interzone_results <- summarise_interzone(

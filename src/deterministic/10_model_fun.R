@@ -386,6 +386,9 @@ select_telecom_records <- function(reference_date, date_link, telco1, telco2) {
       "."
     )
   }
+  if (anyNA(telco_dates)) {
+    stop("Both provider dates are required for the current model. Single-provider estimation is not enabled.")
+  }
 
   telco1 <- telco1 %>%
     filter(date == telco_dates$provider1[[1]])
@@ -413,6 +416,11 @@ select_telecom_records <- function(reference_date, date_link, telco1, telco2) {
         sum(invalid_coords),
         " record(s) with missing or non-finite coordinates."
       )
+    }
+    if (any(!is.finite(x$subscribers) | x$subscribers < 0) ||
+        !any(x$subscribers > 0) ||
+        anyDuplicated(x[c("latitude", "longitude")])) {
+      stop("Provider ", provider, " has invalid subscriber counts or repeated tower locations.")
     }
   }
 

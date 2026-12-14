@@ -3,6 +3,9 @@
 overwrite <- FALSE
 grid_size <- 100
 telecom_filename <- "telecoms_20261016.csv"
+telecom_date_link_filename <- "telecoms_date_link.csv"
+telecom_baseline_dates <- 3L
+telecom_drop_threshold <- 0.20 # Flag drops exceeding 20%; review before interpreting.
 tent_date <- "2026-10-16"
 damage_source <- file.path(
   "unosat",
@@ -28,8 +31,10 @@ data_dir <- file.path(workflow_dir, "data")
 
 #---- raw input paths ----#
 in_dir <- env$in_dir
-telecom_file <- file.path(in_dir, "telecoms", telecom_filename)
-date_link_file <- file.path(in_dir, "telecoms", "telecoms_date_link.csv")
+telecom_dir <- file.path(in_dir, "telecoms")
+telecom_file <- file.path(telecom_dir, telecom_filename)
+date_link_file <- file.path(telecom_dir, telecom_date_link_filename)
+
 tent_file <- file.path(
   in_dir, "tents",
   paste0("gaza_tent_points_", format(as.Date(tent_date), "%Y%m%d"), ".gpkg")
@@ -63,6 +68,54 @@ buffer_manifest <- data.frame(
 
 #---- prepare inputs ----#
 dir.create(path = data_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Check telecom feeds before preparing any spatial model inputs.
+telecom_quality <- assess_telecom_inputs(
+  input_file = telecom_file,
+  date_link_file = date_link_file,
+  reference_date = reference_date,
+  governorate_file = gov_file,
+  baseline_dates = telecom_baseline_dates,
+  drop_threshold = telecom_drop_threshold
+)
+private_dir <- file.path(workflow_dir, "private", "telecom_quality")
+dir.create(
+  path = private_dir,
+  recursive = TRUE,
+  showWarnings = FALSE,
+  mode = "0700"
+)
+private_csv <- file.path(
+  private_dir,
+  paste0("telecom_quality_", reference_date, ".csv")
+)
+if (!file.exists(private_csv)) {
+  file.create(private_csv)
+}
+stopifnot(Sys.chmod(private_csv, mode = "0600"))
+write.csv(x = telecom_quality, file = private_csv, row.names = FALSE)
+for (i in which(telecom_quality$region == "all")) {
+  provider <- telecom_quality[i, ]
+  flagged <- telecom_quality$provider == provider$provider &
+    telecom_quality$drop_flag
+  message(
+    provider$provider,
+    " on ",
+    provider$observation_date,
+    ": ",
+    if (provider$checks_passed) {
+      "input checks passed"
+    } else {
+      "input checks failed"
+    },
+    "; areas with a coverage warning: ",
+    sum(flagged),
+    "."
+  )
+}
+if (!all(telecom_quality$checks_passed)) {
+  stop("Telecom input checks failed. See the private report: ", private_csv)
+}
 
 # Clean and index provider records. Retain the date links used by the model.
 telecom <- prepare_telecoms(
