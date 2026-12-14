@@ -275,7 +275,7 @@ pop_with_coverage <- function(H, J, T) {
   # M = population outside coverage area
   # phi = household size
 
-  M <- T / (1 + (H / J))
+  M <- if (J == 0) 0 else T / (1 + (H / J))
   N <- T - M
   phi <- N / H
 
@@ -550,7 +550,12 @@ adjust_building_housing <- function(housing, tents, bldg_destroyed, housing_prop
 estimate_population <- function(subscribers1, subscribers2, coverage_mask, mask, mastergrid,
                                 output_file = NULL, overwrite = FALSE) {
   # housing with and without coverage
-  hh_with_cov <- zonal(mask, coverage_mask, fun = "sum", na.rm = T)
+  hh_with_cov <- zonal(mask, coverage_mask, fun = "sum", na.rm = TRUE)
+  covered_housing <- sum(hh_with_cov[[2]][hh_with_cov[[1]] == 1])
+  uncovered_housing <- sum(hh_with_cov[[2]][hh_with_cov[[1]] == 0])
+  if (!is.finite(covered_housing) || covered_housing <= 0) {
+    stop("No available housing has usable telecom coverage.")
+  }
 
   # population with and without coverage
   # N = population in coverage area
@@ -559,38 +564,54 @@ estimate_population <- function(subscribers1, subscribers2, coverage_mask, mask,
 
   pop_with_cov <- pop_with_coverage(
     T = 2.1e6,
-    H = hh_with_cov %>% filter(tower_id == 1) %>% pull(mastergrid),
-    J = hh_with_cov %>% filter(tower_id == 0) %>% pull(mastergrid)
+    H = covered_housing,
+    J = uncovered_housing
   )
 
 
   # penetration rates (inside coverage area)
   penetration1 <- sum(values(subscribers1), na.rm = T) / pop_with_cov$N
   penetration2 <- sum(values(subscribers2), na.rm = T) / pop_with_cov$N
+  if (any(!is.finite(c(penetration1, penetration2))) ||
+      penetration1 <= 0 || penetration2 <= 0) {
+    stop("Both providers must contribute positive subscriber totals.")
+  }
 
   # population
   population <- mastergrid
   population[mastergrid == 1] <- NA
 
   # coverage: neither provider
-  idx0 <- coverage_mask == 0 & mastergrid == 1
-  population[idx0] <- mask[idx0] * pop_with_cov$phi
+  idx0 <- which(values(coverage_mask == 0 & mastergrid == 1, mat = FALSE))
+  if (length(idx0)) {
+    population[idx0] <- mask[idx0] * pop_with_cov$phi
+  }
 
   # coverage: only provider 1
-  idx1 <- !is.na(subscribers1) & is.na(subscribers2)
-  population[idx1] <- subscribers1[idx1] / penetration1
+  idx1 <- which(values(!is.na(subscribers1) & is.na(subscribers2), mat = FALSE))
+  if (length(idx1)) {
+    population[idx1] <- subscribers1[idx1] / penetration1
+  }
 
   # coverage: only provider 2
-  idx2 <- is.na(subscribers1) & !is.na(subscribers2)
-  population[idx2] <- subscribers2[idx2] / penetration2
+  idx2 <- which(values(is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
+  if (length(idx2)) {
+    population[idx2] <- subscribers2[idx2] / penetration2
+  }
 
   # coverage: both providers
-  idx3 <- !is.na(subscribers1) & !is.na(subscribers2)
-  population[idx3] <- (subscribers1[idx3] + subscribers2[idx3]) /
-    (penetration1 + penetration2)
+  idx3 <- which(values(!is.na(subscribers1) & !is.na(subscribers2), mat = FALSE))
+  if (length(idx3)) {
+    population[idx3] <- (subscribers1[idx3] + subscribers2[idx3]) /
+      (penetration1 + penetration2)
+  }
 
   # rescale to 2.1e6 total population
-  population <- population * (2.1e6 / sum(values(population), na.rm = TRUE))
+  population_total <- sum(values(population), na.rm = TRUE)
+  if (!is.finite(population_total) || population_total <= 0) {
+    stop("Cannot scale the population raster: the estimated total must be finite and positive.")
+  }
+  population <- population * (2.1e6 / population_total)
   if (!is.null(output_file)) {
     writeRaster(x = population, filename = output_file, overwrite = overwrite)
   }
