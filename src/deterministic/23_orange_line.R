@@ -37,7 +37,7 @@ setwd(env$wd)
 
 in_dir <- env$in_dir
 src_dir <- file.path(here::here(), "src", "deterministic")
-data_dir <- file.path(getwd(), "out", "data")
+data_dir <- file.path(getwd(), "out", "deterministic", "data")
 results_dir <- file.path(getwd(), "out", "deterministic", "results")
 out_dir <- file.path(
   results_dir,

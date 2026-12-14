@@ -93,6 +93,22 @@ prepare_admin_layer <- function(input_file, code_column, mastergrid, output_stem
   list(boundary = boundary, grid = grid)
 }
 
+# Rasterize evacuation blocks using the identifiers in the orders table.
+prepare_evacuation_blocks <- function(input_file, mastergrid, output_file = NULL,
+                                      overwrite = FALSE) {
+  blocks <- vect(st_read(dsn = input_file, quiet = TRUE))
+  blocks$COD_mod <- suppressWarnings(as.numeric(as.character(blocks$Name)))
+  if (anyNA(blocks$COD_mod)) {
+    stop("Evacuation blocks must have numeric identifiers in the Name field.")
+  }
+  blocks <- project(blocks, mastergrid)
+  grid <- rasterize(x = blocks, y = mastergrid, field = "COD_mod")
+  if (!is.null(output_file)) {
+    writeRaster(x = grid, filename = output_file, overwrite = overwrite)
+  }
+  grid
+}
+
 prepare_evacuation_grids <- function(input_files, mastergrid, output_files = NULL, overwrite = FALSE) {
   if (!length(input_files) || is.null(names(input_files)) ||
       any(!nzchar(names(input_files))) || anyDuplicated(names(input_files))) {

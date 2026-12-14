@@ -36,7 +36,7 @@ dir.create(env$wd, showWarnings = F, recursive = T)
 setwd(env$wd)
 
 src_dir <- file.path(here::here(), "src", "deterministic")
-data_dir <- file.path(getwd(), "out", "data")
+data_dir <- file.path(getwd(), "out", "deterministic", "data")
 model_dir <- file.path(getwd(), "out", "deterministic", "model")
 results_dir <- file.path(getwd(), "out", "deterministic", "results")
 out_dir <- file.path(

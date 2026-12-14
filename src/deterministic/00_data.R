@@ -24,6 +24,7 @@ gov_file <- file.path(admin_dir, "Governorates", "Governorates_Population_polygo
 mun_file <- file.path(admin_dir, "Municipalities", "GazaMunicipalities.shp")
 nbr_file <- file.path(admin_dir, "Neighbourhoods", "Neighbourhoods_Population_polygons.shp")
 evac_file <- file.path(in_dir, "evacuation_orders", "evacuation_orders.csv")
+evac_blocks_file <- file.path(in_dir, "evacuation_orders", "dash_population_blocks.geojson")
 damage_file <- file.path(
   in_dir, "unosat",
   "OCHA-CBPF-OPT-031_UNOSAT_Gaza_Strip_CDA_11October2025_GDB_HU",
@@ -96,6 +97,14 @@ neighbourhoods <- prepare_admin_layer(
   mastergrid = mastergrid,
   output_stem = file.path(data_dir, "nbr"),
   compact_ids = TRUE,
+  overwrite = overwrite
+)
+
+# Put evacuation block identifiers on the model grid.
+evac_blocks <- prepare_evacuation_blocks(
+  input_file = evac_blocks_file,
+  mastergrid = mastergrid,
+  output_file = file.path(data_dir, "evac_grid.tif"),
   overwrite = overwrite
 )
 

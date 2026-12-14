@@ -103,3 +103,43 @@ summarise_grid_per_neighbourhood <- function(
     ) |>
     arrange(ADM4_PCODE)
 }
+
+# Return the standard administrative products for any compatible estimate.
+
+# Build the standard population table for one administrative layer.
+summarise_population_by_area <- function(population, pop_bldgs, pop_tents, boundary,
+                                         zones, reference_date, summarise_grid, code,
+                                         output_stem = NULL, overwrite = FALSE) {
+  summarise_layer <- function(layer) {
+    if (!terra::compareGeom(layer, zones, stopOnError = FALSE)) {
+      stop("Population and administrative grids do not align.")
+    }
+    summarise_grid(layer, boundary, zones, reference_date)
+  }
+
+  total <- summarise_layer(population)
+  buildings <- summarise_layer(pop_bldgs)
+  tents <- summarise_layer(pop_tents)
+  result <- total |>
+    rename(pop_raw = population) |>
+    mutate(
+      population = ifelse(pop_raw < 1000,
+                          round(pop_raw / 100) * 100,
+                          round(pop_raw / 1000) * 1000),
+      prop_in_bldgs = round(buildings$population[match(.data[[code]], buildings[[code]])] / pop_raw, 2),
+      prop_in_tents = round(tents$population[match(.data[[code]], tents[[code]])] / pop_raw, 2)
+    ) |>
+    relocate(geom, .after = last_col())
+
+  if (!is.null(output_stem)) {
+    sf::st_write(
+      obj = result,
+      dsn = paste0(output_stem, ".gpkg"),
+      append = NA,
+      delete_layer = overwrite
+    )
+    write.csv(x = sf::st_drop_geometry(result),
+              file = paste0(output_stem, ".csv"), row.names = FALSE)
+  }
+  result
+}
