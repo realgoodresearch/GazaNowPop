@@ -14,12 +14,15 @@ alpha_grid <- seq(0, 1, by = 0.1)
 spatial_grid <- c(0, 0.5, 1)
 frozen_table_only <- identical(Sys.getenv("GNP_FROZEN_TABLE_ONLY"), "TRUE")
 cap_sensitivity_only <- identical(Sys.getenv("GNP_CAP_SENSITIVITY_ONLY"), "TRUE")
-if (frozen_table_only && cap_sensitivity_only) {
+recency_weight_only <- identical(Sys.getenv("GNP_RECENCY_WEIGHT_ONLY"), "TRUE")
+focused_modes <- c(frozen_table_only, cap_sensitivity_only, recency_weight_only)
+if (sum(focused_modes) > 1L) {
   stop("Select only one focused analysis mode per run.")
 }
-run_full_suite <- !frozen_table_only && !cap_sensitivity_only
-run_frozen_test <- !cap_sensitivity_only
-run_cap_sensitivity <- !frozen_table_only
+run_full_suite <- !any(focused_modes)
+run_frozen_test <- !cap_sensitivity_only && !recency_weight_only
+run_cap_sensitivity <- !frozen_table_only && !recency_weight_only
+run_recency_test <- !frozen_table_only && !cap_sensitivity_only
 source_analysis <- "neighbourhood_penetration_hardcap_all_dates"
 analysis_name <- "neighbourhood_penetration_partial_pooling_tests"
 source_root <- file.path(env$wd, "out", "analysis", source_analysis)
@@ -247,6 +250,33 @@ capped_mean_factor <- function(provider, dates, cap = hard_cap) {
     pmin(pmax(factor, cap[1]), cap[2])
   }))
   result <- colMeans(matrix_values, na.rm = TRUE)
+  result[!is.finite(result)] <- 1
+  log(result)
+}
+
+weighted_capped_mean_factor <- function(
+  provider,
+  dates,
+  target_date,
+  half_life_days = NULL,
+  cap = hard_cap
+) {
+  if (!length(dates)) return(rep(0, length(zone_ids)))
+  matrix_values <- do.call(rbind, lapply(dates, function(date) {
+    factor <- surfaces[[date]][[provider]]$factor
+    factor[!is.finite(factor)] <- 1
+    pmin(pmax(factor, cap[1]), cap[2])
+  }))
+  weights <- if (is.null(half_life_days)) {
+    rep(1, length(dates))
+  } else {
+    elapsed_days <- as.numeric(as.Date(target_date) - as.Date(dates))
+    if (any(elapsed_days < 0)) {
+      stop("Recency weights cannot use calibration dates after the target date.")
+    }
+    2^(-elapsed_days / half_life_days)
+  }
+  result <- colSums(matrix_values * weights) / sum(weights)
   result[!is.finite(result)] <- 1
   log(result)
 }
@@ -745,6 +775,148 @@ if (run_cap_sensitivity) {
   ))
 }
 
+if (run_recency_test) {
+  half_life_days <- list(
+    equal_weight = NULL,
+    half_life_3_months = 90,
+    half_life_6_months = 180,
+    half_life_12_months = 365
+  )
+  recency_output_dir <- file.path(analysis_root, "recency_weight_provider_comparison")
+  dir.create(recency_output_dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
+  Sys.chmod(recency_output_dir, mode = "0700")
+  recency_metrics <- list()
+  recency_row_id <- 1L
+  selected_half_life_rows <- list()
+  selected_half_life_id <- 1L
+
+  for (quality_subset in names(date_sets)) {
+    selected_dates <- date_sets[[quality_subset]]
+    if (length(selected_dates) < 6L) next
+    test_dates <- selected_dates[seq.int(5L, length(selected_dates))]
+    for (provider in c("P1", "P2")) {
+
+      worker <- function(test_date) {
+        date_index <- match(test_date, selected_dates)
+        training_dates <- selected_dates[seq_len(date_index - 1L)]
+        test_surface <- surfaces[[test_date]][[provider]]
+        predictions <- list(uncalibrated = test_surface$baseline)
+        for (candidate in names(half_life_days)) {
+          factor <- weighted_capped_mean_factor(
+            provider = provider,
+            dates = training_dates,
+            target_date = test_date,
+            half_life_days = half_life_days[[candidate]]
+          )
+          predictions[[candidate]] <- predict_zone(test_surface, factor)
+        }
+
+        inner_dates <- if (length(training_dates) >= 5L) {
+          training_dates[seq.int(5L, length(training_dates))]
+        } else {
+          character()
+        }
+        inner_scores <- setNames(rep(0, length(half_life_days)), names(half_life_days))
+        if (length(inner_dates)) {
+          for (validation_date in inner_dates) {
+            validation_index <- match(validation_date, training_dates)
+            inner_training <- training_dates[seq_len(validation_index - 1L)]
+            validation_surface <- surfaces[[validation_date]][[provider]]
+            for (candidate in names(half_life_days)) {
+              factor <- weighted_capped_mean_factor(
+                provider = provider,
+                dates = inner_training,
+                target_date = validation_date,
+                half_life_days = half_life_days[[candidate]]
+              )
+              prediction <- predict_zone(validation_surface, factor)
+              inner_scores[candidate] <- inner_scores[candidate] +
+                total_variation(prediction, validation_surface$target)
+            }
+          }
+          inner_scores <- inner_scores / length(inner_dates)
+          selected_candidate <- names(which.min(inner_scores))
+        } else {
+          selected_candidate <- "equal_weight"
+        }
+        predictions$tuned_recency <- predictions[[selected_candidate]]
+
+        test_metrics <- do.call(rbind, lapply(names(predictions), function(method) {
+          data.frame(
+          quality_subset = quality_subset,
+          provider = provider,
+          method = method,
+          test_date = test_date,
+          training_dates = length(training_dates),
+          total_variation_percent = total_variation(
+            predictions[[method]],
+            test_surface$target
+          ),
+          baseline_total_variation_percent = total_variation(
+            test_surface$baseline,
+            test_surface$target
+          ),
+          selected_half_life = if (method == "tuned_recency") selected_candidate else NA_character_,
+          stringsAsFactors = FALSE
+          )
+        }))
+        list(
+          metrics = test_metrics,
+          selection = data.frame(
+            quality_subset = quality_subset,
+            provider = provider,
+            test_date = test_date,
+            training_dates = length(training_dates),
+            selected_half_life = selected_candidate,
+            inner_validation_dates = length(inner_dates),
+            stringsAsFactors = FALSE
+          )
+        )
+      }
+
+      n_cores <- max(1L, min(8L, parallel::detectCores() - 1L, length(test_dates)))
+      folds <- parallel::mclapply(
+        test_dates,
+        worker,
+        mc.cores = n_cores,
+        mc.preschedule = FALSE
+      )
+      for (fold in folds) {
+        recency_metrics[[recency_row_id]] <- fold$metrics
+        recency_row_id <- recency_row_id + 1L
+        selected_half_life_rows[[selected_half_life_id]] <- fold$selection
+        selected_half_life_id <- selected_half_life_id + 1L
+      }
+      cat("Evaluated", provider, "recency weighting for", quality_subset,
+          "on", length(test_dates), "forward holdouts.\n")
+    }
+  }
+
+  recency_metrics <- do.call(rbind, recency_metrics)
+  selected_half_life <- do.call(rbind, selected_half_life_rows)
+  recency_summary <- do.call(rbind, lapply(
+    split(recency_metrics, interaction(recency_metrics$quality_subset,
+                                       recency_metrics$provider,
+                                       recency_metrics$method,
+                                       drop = TRUE)),
+    function(x) data.frame(
+      quality_subset = x$quality_subset[1],
+      provider = x$provider[1],
+      method = x$method[1],
+      held_out_dates = nrow(x),
+      mean_total_variation_percent = mean(x$total_variation_percent),
+      median_total_variation_percent = median(x$total_variation_percent),
+      mean_improvement_vs_uncalibrated = mean(
+        x$baseline_total_variation_percent - x$total_variation_percent
+      ),
+      share_better_than_uncalibrated = mean(
+        x$total_variation_percent < x$baseline_total_variation_percent
+      ),
+      stringsAsFactors = FALSE
+    )
+  ))
+}
+
 write_private_csv <- function(x, filename) {
   path <- file.path(analysis_root, filename)
   if (file.exists(path)) {
@@ -816,6 +988,20 @@ if (run_cap_sensitivity) {
   cap_output(cap_summary, "cap_sensitivity_summary.csv")
 }
 
+if (run_recency_test) {
+  recency_output <- function(x, filename) {
+    path <- file.path(recency_output_dir, filename)
+    if (file.exists(path)) {
+      stop("Recency-weight output already exists; review before replacing: ", path)
+    }
+    write.csv(x, path, row.names = FALSE)
+    Sys.chmod(path, mode = "0600")
+  }
+  recency_output(recency_metrics, "recency_weight_metrics.csv")
+  recency_output(recency_summary, "recency_weight_summary.csv")
+  recency_output(selected_half_life, "selected_half_life_by_date.csv")
+}
+
 if (run_full_suite) {
   cat("Completed held-out calibration tests for", length(successful_dates),
       "QA-passing dates; outputs are private under wd/out/analysis/", analysis_name, ".\n", sep = "")
@@ -827,4 +1013,8 @@ if (run_frozen_test) {
 if (run_cap_sensitivity) {
   cat("Completed cap-sensitivity tests; outputs are private under wd/out/analysis/",
       analysis_name, "/cap_sensitivity_test.\n", sep = "")
+}
+if (run_recency_test) {
+  cat("Completed recency-weight tests; outputs are private under wd/out/analysis/",
+      analysis_name, "/recency_weight_provider_comparison.\n", sep = "")
 }
