@@ -334,6 +334,8 @@ tents <- prepare_tent_grid(
 write.csv(
   x = data.frame(
     telecom_file = basename(telecom_file),
+    telecom_baseline_dates = telecom_baseline_dates,
+    telecom_drop_threshold = telecom_drop_threshold,
     tent_date = tent_date,
     tent_file = basename(tent_file),
     building_source = damage_source,

@@ -59,12 +59,54 @@ if (file.exists(telecom_metadata_file)) {
       !identical(telecom_metadata$provider_mode, provider_mode)) {
     stop("Model metadata does not match the requested reference date and provider mode.")
   }
+  if (!"population_estimation_method" %in% names(telecom_metadata)) {
+    if (length(active_providers) == 1L) {
+      stop("Single-provider model metadata does not identify its calibration method.")
+    }
+    telecom_metadata$population_estimation_method <- "two_provider_baseline"
+  }
+  expected_method <- if (length(active_providers) == 2L) {
+    "two_provider_baseline"
+  } else if (identical(single_provider_method, "recency_weighted_cap")) {
+    "single_provider_recency_weighted_cap"
+  } else {
+    "single_provider_uncalibrated"
+  }
+  if (!identical(telecom_metadata$population_estimation_method, expected_method)) {
+    stop("Model output method does not match the selected deterministic configuration.")
+  }
+  calibration_metadata_defaults <- list(
+    calibration_series_id = NA_character_,
+    calibration_training_dates = "0",
+    calibration_latest_date = NA_character_,
+    calibration_half_life_days = NA_character_,
+    calibration_factor_cap_lower = NA_character_,
+    calibration_factor_cap_upper = NA_character_
+  )
+  for (field in names(calibration_metadata_defaults)) {
+    if (!field %in% names(telecom_metadata)) {
+      if (length(active_providers) == 1L) {
+        stop("Single-provider model metadata is missing calibration fields.")
+      }
+      telecom_metadata[[field]] <- calibration_metadata_defaults[[field]]
+    }
+  }
 } else {
   if (length(active_providers) == 1L) {
     stop("Missing provider metadata for this estimate. Run step 10 in the selected mode.")
   }
   # Archived two-provider models predate the metadata file.
-  telecom_metadata <- data.frame(provider1_date = NA_character_, provider2_date = NA_character_)
+  telecom_metadata <- data.frame(
+    provider1_date = NA_character_,
+    provider2_date = NA_character_,
+    population_estimation_method = "two_provider_baseline",
+    calibration_series_id = NA_character_,
+    calibration_training_dates = "0",
+    calibration_latest_date = NA_character_,
+    calibration_half_life_days = NA_character_,
+    calibration_factor_cap_lower = NA_character_,
+    calibration_factor_cap_upper = NA_character_
+  )
 }
 
 # Check requested supplemental inputs before writing results.
@@ -84,12 +126,26 @@ if (!is.null(baseline_date)) {
   baseline_metadata_file <- file.path(dirname(baseline_file),
                                      paste0("grid_metadata_", baseline_date, ".csv"))
   baseline_mode <- "P1+P2" # Archived metadata preceded provider mode.
+  baseline_method <- "two_provider_baseline"
   if (file.exists(baseline_metadata_file)) {
     baseline_metadata <- read.csv(baseline_metadata_file, colClasses = "character")
     if (!is.null(baseline_metadata$provider_mode)) baseline_mode <- baseline_metadata$provider_mode
+    if (baseline_mode != "P1+P2") {
+      baseline_method <- if ("population_estimation_method" %in% names(baseline_metadata)) {
+        baseline_metadata$population_estimation_method
+      } else {
+        "single_provider_method_unknown"
+      }
+    }
   }
   if (!identical(baseline_mode, provider_mode)) {
     stop("Population change requires the same provider mode in both results.")
+  }
+  if (!identical(
+    baseline_method,
+    telecom_metadata$population_estimation_method
+  )) {
+    stop("Population change requires the same single-provider calibration method in both results.")
   }
   baseline <- rast(baseline_file)
   if (!compareGeom(population, baseline, stopOnError = FALSE)) {
@@ -118,6 +174,13 @@ write.csv(
     provider_mode = provider_mode,
     provider1_date = telecom_metadata$provider1_date,
     provider2_date = telecom_metadata$provider2_date,
+    population_estimation_method = telecom_metadata$population_estimation_method,
+    calibration_series_id = telecom_metadata$calibration_series_id,
+    calibration_training_dates = telecom_metadata$calibration_training_dates,
+    calibration_latest_date = telecom_metadata$calibration_latest_date,
+    calibration_half_life_days = telecom_metadata$calibration_half_life_days,
+    calibration_factor_cap_lower = telecom_metadata$calibration_factor_cap_lower,
+    calibration_factor_cap_upper = telecom_metadata$calibration_factor_cap_upper,
     epsg = st_crs(crs(population))$epsg,
     xmin = xmin(population),
     xmax = xmax(population),

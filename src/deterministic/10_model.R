@@ -40,10 +40,14 @@ setwd(env$wd)
 data_dir <- file.path(workflow_dir, "data")
 src_dir <- file.path(here::here(), "src", "deterministic")
 out_dir <- file.path(estimate_dir, "model", reference_date)
+use_calibration <- length(active_providers) == 1L &&
+  identical(single_provider_method, "recency_weighted_cap")
 
 # load functions
 source(here::here("src", "date_utils.R"))
+source(file.path(src_dir, "00_data_fun.R"))
 source(file.path(src_dir, "10_model_fun.R"))
+if (use_calibration) source(file.path(src_dir, "10_calibration_fun.R"))
 
 # Load the products from 00_data.R that are needed for this estimate.
 mastergrid <- rast(file.path(data_dir, "mastergrid.tif"))
@@ -65,10 +69,34 @@ date_link <- read.csv(file.path(data_dir, "telecoms_date_link.csv")) |>
     date = parse_input_date(date),
     across(c(provider1, provider2), ~ parse_input_date(.x, allow_missing = TRUE))
   )
-telco1 <- if ("P1" %in% active_providers) {
+input_vintages <- read.csv(file.path(data_dir, "input_vintages.csv"), colClasses = "character")
+if (nrow(input_vintages) != 1L) {
+  stop("Expected one input-vintage record from Step 00.")
+}
+need_calibration_inputs <- use_calibration
+if (use_calibration) {
+  required_calibration_vintages <- c(
+    "telecom_file",
+    "telecom_baseline_dates",
+    "telecom_drop_threshold",
+    "tent_date",
+    "tent_file",
+    "grid_version",
+    "coverage_version"
+  )
+  if (!all(required_calibration_vintages %in% names(input_vintages))) {
+    stop("Re-run Step 00 to record the input vintages needed for calibration.")
+  }
+  expected_coverage <- if (is.null(coverage_version)) "historical" else coverage_version
+  if (input_vintages$grid_version != grid_version ||
+      input_vintages$coverage_version != expected_coverage) {
+    stop("Prepared Step 00 inputs do not match the selected grid and coverage versions.")
+  }
+}
+telco1 <- if ("P1" %in% active_providers || need_calibration_inputs) {
   read.csv(file.path(data_dir, "telco1.csv")) |> mutate(date = parse_input_date(date))
 } else NULL
-telco2 <- if ("P2" %in% active_providers) {
+telco2 <- if ("P2" %in% active_providers || need_calibration_inputs) {
   read.csv(file.path(data_dir, "telco2.csv")) |> mutate(date = parse_input_date(date))
 } else NULL
 
@@ -173,8 +201,98 @@ population <- estimate_population(
   subscribers2 = distribution2$subscribers,
   coverage_mask = coverage_mask,
   mask = mask,
-  mastergrid = mastergrid,
-  output_file = file.path(out_dir, "population.tif"),
+  mastergrid = mastergrid
+)
+
+calibration_series_id <- NA_character_
+calibration_training_dates <- 0L
+calibration_latest_date <- NA_character_
+calibration_coefficients <- NULL
+population_estimation_method <- if (length(active_providers) == 2L) {
+  "two_provider_baseline"
+} else if (use_calibration) {
+  "single_provider_recency_weighted_cap"
+} else {
+  "single_provider_uncalibrated"
+}
+
+if (use_calibration) {
+  raw_telecom_file <- file.path(env$in_dir, "telecoms", input_vintages$telecom_file)
+  tent_input_file <- file.path(env$in_dir, "tents", input_vintages$tent_file)
+  required_calibration_inputs <- c(
+    raw_telecom_file,
+    tent_input_file,
+    file.path(data_dir, "nbr_grid.tif"),
+    file.path(data_dir, "input_vintages.csv")
+  )
+  if (any(!file.exists(required_calibration_inputs))) {
+    stop("A required input for the calibration-only history is missing.")
+  }
+  neighborhood_grid <- rast(file.path(data_dir, "nbr_grid.tif"))
+  if (!compareGeom(population, coverage_mask, neighborhood_grid, mask,
+                   stopOnError = FALSE)) {
+    stop("Population, coverage, mask, and neighborhood grids do not align.")
+  }
+  calibration_signature <- calibration_series_signature(
+    raw_telecom_file = raw_telecom_file,
+    date_link_file = file.path(data_dir, "telecoms_date_link.csv"),
+    tent_file = tent_input_file,
+    tent_date = input_vintages$tent_date,
+    reference_date = reference_date,
+    grid_version = grid_version,
+    coverage_version = coverage_version,
+    telecom_baseline_dates = as.integer(input_vintages$telecom_baseline_dates),
+    telecom_drop_threshold = as.numeric(input_vintages$telecom_drop_threshold),
+    max_tower_radius = max_tower_radius
+  )
+  calibration_series <- build_calibration_series(
+    series_root = calibration_time_series_root,
+    signature = calibration_signature,
+    raw_telecom_file = raw_telecom_file,
+    date_link_file = file.path(data_dir, "telecoms_date_link.csv"),
+    governorate_file = file.path(data_dir, "gov_geo.gpkg"),
+    telecom_baseline_dates = as.integer(input_vintages$telecom_baseline_dates),
+    telecom_drop_threshold = as.numeric(input_vintages$telecom_drop_threshold),
+    reference_date = reference_date,
+    tent_date = input_vintages$tent_date,
+    grid_version = grid_version,
+    coverage_version = coverage_version,
+    mastergrid = mastergrid,
+    neighborhood_grid = neighborhood_grid,
+    housing_units = housing_units,
+    evac_grid = evac_grid,
+    evac = evac,
+    evac_buffers = evac_buffers,
+    telco1 = telco1,
+    telco2 = telco2,
+    study_boundary = study_boundary,
+    max_tower_radius = max_tower_radius,
+    minimum_history_dates = single_provider_calibration_min_history_dates
+  )
+  calibrated <- apply_recency_weighted_calibration(
+    population = population,
+    coverage_mask = coverage_mask,
+    neighborhood_grid = neighborhood_grid,
+    factors = calibration_series$factors,
+    provider = active_providers[1],
+    reference_date = reference_date,
+    half_life_days = single_provider_calibration_half_life_days,
+    factor_cap = single_provider_calibration_factor_cap,
+    minimum_history_dates = single_provider_calibration_min_history_dates
+  )
+  population <- calibrated$population
+  calibration_series_id <- calibration_series$series_id
+  calibration_training_dates <- length(calibrated$training_dates)
+  calibration_latest_date <- as.character(max(calibrated$training_dates))
+  calibration_coefficients <- calibrated$coefficient_table
+  coefficient_file <- file.path(out_dir, "calibration_coefficients.csv")
+  write.csv(calibration_coefficients, coefficient_file, row.names = FALSE)
+  Sys.chmod(coefficient_file, mode = "0600")
+}
+
+writeRaster(
+  x = population,
+  filename = file.path(out_dir, "population.tif"),
   overwrite = overwrite
 )
 housing_population <- derive_housing_population(
@@ -197,7 +315,26 @@ write.csv(
     reference_date = reference_date,
     provider_mode = provider_mode,
     provider1_date = telecom$provider_dates$provider1,
-    provider2_date = telecom$provider_dates$provider2
+    provider2_date = telecom$provider_dates$provider2,
+    population_estimation_method = population_estimation_method,
+    calibration_series_id = calibration_series_id,
+    calibration_training_dates = calibration_training_dates,
+    calibration_latest_date = calibration_latest_date,
+    calibration_half_life_days = if (use_calibration) {
+      single_provider_calibration_half_life_days
+    } else {
+      NA_real_
+    },
+    calibration_factor_cap_lower = if (use_calibration) {
+      single_provider_calibration_factor_cap[1]
+    } else {
+      NA_real_
+    },
+    calibration_factor_cap_upper = if (use_calibration) {
+      single_provider_calibration_factor_cap[2]
+    } else {
+      NA_real_
+    }
   ),
   file = file.path(out_dir, "telecom_metadata.csv"),
   row.names = FALSE

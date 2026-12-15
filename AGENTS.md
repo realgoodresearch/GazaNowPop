@@ -37,6 +37,13 @@
   vintages, model type and version, parameters, output location, overwrite
   behavior, and expected runtime. Ask before choosing any of these when the
   choice would affect the scientific or humanitarian interpretation.
+- If an unresolved question or choice affects the task's scope, inputs,
+  methods, interpretation, or outputs, stop the dependent work and discuss it
+  with the user before deciding. Do not treat silence or an unanswered
+  question as approval to choose and proceed. State what is unclear, why it
+  matters, and the decision needed; continue only work that does not depend on
+  that decision. Once the user has resolved the choice, proceed without asking
+  them to approve it again.
 - Report assumptions, warnings, failed checks, and blockers plainly. Do not
   describe a run as successful merely because a script completed.
 
