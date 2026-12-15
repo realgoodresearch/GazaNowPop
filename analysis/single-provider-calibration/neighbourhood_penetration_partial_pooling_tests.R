@@ -25,7 +25,13 @@ run_cap_sensitivity <- !frozen_table_only && !recency_weight_only
 run_recency_test <- !frozen_table_only && !cap_sensitivity_only
 source_analysis <- "neighbourhood_penetration_hardcap_all_dates"
 analysis_name <- "neighbourhood_penetration_partial_pooling_tests"
-source_root <- file.path(env$wd, "out", "analysis", source_analysis)
+calibration_root <- file.path(
+  env$wd,
+  "out",
+  "analysis",
+  "single-provider-calibration"
+)
+source_root <- file.path(calibration_root, source_analysis)
 pipeline_root <- file.path(
   source_root,
   "pipeline",
@@ -33,7 +39,7 @@ pipeline_root <- file.path(
   "exact-100m-v1"
 )
 data_dir <- file.path(pipeline_root, "data")
-analysis_root <- file.path(env$wd, "out", "analysis", analysis_name)
+analysis_root <- file.path(calibration_root, analysis_name)
 dir.create(analysis_root, recursive = TRUE, showWarnings = FALSE, mode = "0700")
 Sys.chmod(analysis_root, mode = "0700")
 
@@ -574,7 +580,7 @@ if (run_frozen_test) {
   table_row_id <- 1L
   stability_row_id <- 1L
   cutoff_fractions <- c(0.50, 2 / 3, 0.80)
-  frozen_output_dir <- file.path(analysis_root, "frozen_table_test")
+  frozen_output_dir <- analysis_root
   dir.create(frozen_output_dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
   Sys.chmod(frozen_output_dir, mode = "0700")
 
@@ -696,7 +702,7 @@ if (run_cap_sensitivity) {
     cap_0_67_1_50 = c(0.67, 1.50),
     cap_0_33_3_00 = c(0.33, 3.00)
   )
-  cap_output_dir <- file.path(analysis_root, "cap_sensitivity_test")
+  cap_output_dir <- analysis_root
   dir.create(cap_output_dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
   Sys.chmod(cap_output_dir, mode = "0700")
   cap_metrics <- list()
@@ -782,7 +788,7 @@ if (run_recency_test) {
     half_life_6_months = 180,
     half_life_12_months = 365
   )
-  recency_output_dir <- file.path(analysis_root, "recency_weight_provider_comparison")
+  recency_output_dir <- analysis_root
   dir.create(recency_output_dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
   Sys.chmod(recency_output_dir, mode = "0700")
   recency_metrics <- list()
@@ -997,9 +1003,9 @@ if (run_recency_test) {
     write.csv(x, path, row.names = FALSE)
     Sys.chmod(path, mode = "0600")
   }
-  recency_output(recency_metrics, "recency_weight_metrics.csv")
-  recency_output(recency_summary, "recency_weight_summary.csv")
-  recency_output(selected_half_life, "selected_half_life_by_date.csv")
+  recency_output(recency_metrics, "recency_weight_both_providers_metrics.csv")
+  recency_output(recency_summary, "recency_weight_both_providers_summary.csv")
+  recency_output(selected_half_life, "recency_weight_both_providers_selected_half_life.csv")
 }
 
 if (run_full_suite) {
@@ -1008,13 +1014,13 @@ if (run_full_suite) {
 }
 if (run_frozen_test) {
   cat("Completed frozen-table tests; outputs are private under wd/out/analysis/",
-      analysis_name, "/frozen_table_test.\n", sep = "")
+      "single-provider-calibration/", analysis_name, ".\n", sep = "")
 }
 if (run_cap_sensitivity) {
   cat("Completed cap-sensitivity tests; outputs are private under wd/out/analysis/",
-      analysis_name, "/cap_sensitivity_test.\n", sep = "")
+      "single-provider-calibration/", analysis_name, ".\n", sep = "")
 }
 if (run_recency_test) {
   cat("Completed recency-weight tests; outputs are private under wd/out/analysis/",
-      analysis_name, "/recency_weight_provider_comparison.\n", sep = "")
+      "single-provider-calibration/", analysis_name, ".\n", sep = "")
 }

@@ -10,7 +10,13 @@ source(here::here("src", "date_utils.R"))
 source(here::here("src", "deterministic", "00_data_fun.R"))
 
 analysis_name <- "neighbourhood_penetration_hardcap_all_dates"
-analysis_root <- file.path(env$wd, "out", "analysis", analysis_name)
+analysis_root <- file.path(
+  env$wd,
+  "out",
+  "analysis",
+  "single-provider-calibration",
+  analysis_name
+)
 pipeline_root <- file.path(
   analysis_root,
   "pipeline",

@@ -5,18 +5,18 @@ library(terra)
 env <- new.env()
 source(here::here(".env"), local = env)
 
-analysis_root <- file.path(
+calibration_root <- file.path(
   env$wd,
   "out",
   "analysis",
+  "single-provider-calibration"
+)
+analysis_root <- file.path(
+  calibration_root,
+  "old_scripts",
   "june_july_provider_mode_comparison"
 )
-output_dir <- file.path(
-  env$wd,
-  "out",
-  "analysis",
-  "june_july_single_provider_precision"
-)
+output_dir <- file.path(calibration_root, "june_july_single_provider_precision")
 dates <- c("2026-06-09", "2026-07-14")
 expected_total <- 2.1e6
 
