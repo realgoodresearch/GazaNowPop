@@ -2,7 +2,7 @@
 #---- USER OPTIONS ----#
 overwrite <- FALSE
 grid_size <- 100
-telecom_filename <- "telecoms_20261016.csv"
+telecom_filename <- "telecoms_20261214.csv"
 telecom_date_link_filename <- "telecoms_date_link.csv"
 telecom_baseline_dates <- 3L
 telecom_drop_threshold <- 0.20 # Flag drops exceeding 20%; review before interpreting.
