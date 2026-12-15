@@ -33,6 +33,14 @@ Rscript src/deterministic/20_results.R
 
 With default grid and boundary settings, the workflow root is `<wd>/out/deterministic/coastal-tents-v1/exact-100m-v1/`. Step 00 writes shared inputs to `data/`. Steps 10 and 20 write to `model/<date>/` and `results/<date>/supplementary_data/`. Set `active_providers` to `"P1"` or `"P2"` for an explicit single-provider run. It uses the same prepared data and writes under `single-p1/` or `single-p2/` within the workflow root. A missing feed for a selected provider stops the run.
 
+### Single-provider calibration
+
+`single_provider_method` in `config.R` selects `"recency_weighted_cap"` (the default) or `"uncalibrated"`. The calibrated method derives provider-specific neighborhood factors from earlier QA-passing dates with both providers. It caps each date's factors to `[0.5, 2.0]`, combines them with a 90-day half-life, adjusts covered population, and preserves the 2.1 million total. P1+P2 runs continue to use the existing two-provider estimate.
+
+There is no separate history-build command currently. On the first single-provider `10_model.R` run for a set of calibration inputs, the script builds a shared calibration-only history under `<workflow root>/calibration/calibration-time-series/<series_id>/`. It uses the tent map prepared by Step 00 for the current estimate and creates clearly labeled P1+P2 reference, uncalibrated P1, and uncalibrated P2 population rasters. These are calibration inputs, not production estimates. A matching history is shared by `single-p1` and `single-p2` runs.
+
+`10_model.R` checks the history fingerprint before use. New paired-provider observations, a different tent map, or changed calibration settings produce a new history; adding only a P2-only date does not. If the inputs match an existing complete history, it is reused. The first run that builds a history also runs those historical models, so it takes longer than a standard single-date estimate. The target-date model metadata records the method and calibration series, and `model/<date>/calibration_coefficients.csv` records that date's provider-specific coefficients.
+
 ### Telecoms import and coverage
 
 In step 000, specify the exports, observation dates, existing snapshot and date-link filenames, and any new date links. Use `NA_character_` in the date links for a provider with no observation. Set `output_filename <- NULL` to preview, or choose a new filename to write a curated snapshot without editing source exports or replacing previous snapshots. Point step 00 to the approved snapshot and matching date-link file.
