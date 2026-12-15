@@ -80,10 +80,12 @@
    desired outcome, scope, acceptance criteria, and important non-goals.
 2. Create an issue-scoped branch from `main`, named
    `issue-<number>-<short-description>`.
-3. Keep the issue current with brief comments at important planning and
-   verified implementation milestones. Record enough decisions, validation,
-   and next steps for another contributor to resume. Use real Markdown line
-   breaks, not literal `\n`, and verify comments after posting.
+3. Keep the issue current with concise comments at every major planning,
+   execution, analysis, and verified implementation milestone. Record what was
+   completed, validation performed, new findings or decisions, blockers, and
+   actionable TODOs so another contributor can resume. Keep sensitive inputs
+   and outputs out of issue comments. Use real Markdown line breaks, not
+   literal `\n`, and verify comments after posting.
 4. Keep each change focused. Do not mix a dated operational update, model
    change, refactor, dependency change, or unrelated cleanup in one commit.
 5. Commit at meaningful, verified milestones with concise imperative subjects.
