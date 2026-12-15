@@ -22,6 +22,9 @@
     cross-validation, map estimates, and prepare results.
 - Source datasets and generated outputs normally live outside tracked source
   files. Local paths and API credentials are supplied through `.env`.
+- Put standalone population analysis scripts in `analysis/`. Write generated
+  analysis products under `wd/out/analysis/<script_name>/`; keep sensitive
+  population results out of the repository.
 
 ## Communication and authorization
 
