@@ -19,11 +19,6 @@ The script reads the P2 results from the configured `coastal-tents-v1` and
 codes and valid population values. The output is written to
 `wd/out/analysis/dec-2026-rain-storm/neighbourhood_change.csv`.
 
-For the one-off Site Management Cluster comparison, run `smc_validation.R`
-after Step 11 has produced housing-unit point estimates and Step 20 has copied
-the matching point layer and population grid to results. Its outputs are under
-`wd/out/analysis/dec-2026-rain-storm/smc_sites_comparison/`.
-
 ## Measures and interpretation
 
 The output includes each period's mean population, the absolute and percentage

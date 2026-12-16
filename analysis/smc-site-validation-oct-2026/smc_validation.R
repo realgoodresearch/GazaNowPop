@@ -32,7 +32,7 @@ comparison_dir <- file.path(
   env$wd,
   "out",
   "analysis",
-  "dec-2026-rain-storm",
+  "smc-site-validation-oct-2026",
   "smc_sites_comparison"
 )
 dir.create(comparison_dir, showWarnings = FALSE, recursive = TRUE)

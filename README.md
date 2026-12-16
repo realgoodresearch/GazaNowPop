@@ -21,7 +21,7 @@ In [config.R](src/deterministic/config.R), set the reference date in `YYYY-MM-DD
 | [10_model.R](src/deterministic/10_model.R) | Build tower catchments, distribute subscribers across available housing, estimate population on the grid, and split estimates between buildings and tents. |
 | [11_housing_unit_population.R](src/deterministic/11_housing_unit_population.R) | Optional. Redistribute gridded estimates to building and tent points, check conservation by cell, and record provenance before step 20. |
 | [20_results.R](src/deterministic/20_results.R) | Produce gridded and administrative summaries and neighbourhood housing coverage. Script options enable change estimates, validation, interzone summaries, and age-sex estimates. |
-| [smc_validation.R](analysis/dec-2026-rain-storm/smc_validation.R) | One-off analysis. Compare estimates with the configured Site Management Cluster workbook using matching grid and housing-unit point estimates. |
+| [smc_validation.R](analysis/smc-site-validation-oct-2026/smc_validation.R) | One-off analysis. Compare estimates with the configured Site Management Cluster workbook using matching grid and housing-unit point estimates. |
 
 For a standard estimate, run these commands after setting the options.
 
