@@ -99,10 +99,8 @@ telecom_quality <- assess_telecom_inputs(
   drop_threshold = telecom_drop_threshold,
   active_providers = active_providers
 )
-telecom_quality_dir <- file.path(estimate_dir, "00_data")
-dir.create(telecom_quality_dir, recursive = TRUE, showWarnings = FALSE)
 telecom_quality_file <- file.path(
-  telecom_quality_dir,
+  data_dir,
   paste0("telecom_quality_", reference_date, ".csv")
 )
 write.csv(x = telecom_quality, file = telecom_quality_file, row.names = FALSE)

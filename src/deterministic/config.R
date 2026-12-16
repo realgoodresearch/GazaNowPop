@@ -1,7 +1,7 @@
 # Shared deterministic settings. Each numbered script loads .env first.
 
 #---- USER OPTIONS (edit these settings) ----#
-reference_date <- "2026-11-22"
+reference_date <- "2026-12-08"
 active_providers <- "P2" # Set to "P1" or "P2" for single-provider mode.
 grid_version <- "exact-100m-v1" # Use "historical" to reproduce the original grid.
 coverage_version <- "coastal-tents-v1" # Use NULL to disable coastal expansion.

@@ -75,7 +75,7 @@ if (!is.null(output_filename)) {
     env$wd,
     "out",
     "deterministic",
-    "000_telco_import"
+    "telco_import"
   )
   dir.create(path = audit_dir, recursive = TRUE, showWarnings = FALSE)
   output_audit_file <- file.path(audit_dir, output_filename)
