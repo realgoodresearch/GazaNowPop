@@ -165,6 +165,35 @@ stopifnot(file.copy(
   overwrite = overwrite
 ))
 
+# Publish the unaggregated housing-unit population layer and its provenance.
+housing_unit_model_dir <- file.path(model_dir, "housing_unit_population")
+housing_unit_results_dir <- file.path(supp_dir, "housing_unit_population")
+housing_unit_population_file <- file.path(
+  housing_unit_model_dir,
+  paste0("housing_unit_population_", reference_date, ".gpkg")
+)
+housing_unit_provenance_file <- paste0(
+  tools::file_path_sans_ext(housing_unit_population_file),
+  "_provenance.csv"
+)
+if (file.exists(housing_unit_population_file)) {
+  if (!file.exists(housing_unit_provenance_file)) {
+    stop("Housing-unit population provenance is missing: ", housing_unit_provenance_file)
+  }
+  dir.create(housing_unit_results_dir, recursive = TRUE, showWarnings = FALSE)
+  if (!file.copy(
+    housing_unit_population_file,
+    file.path(housing_unit_results_dir, basename(housing_unit_population_file)),
+    overwrite = overwrite
+  ) || !file.copy(
+    housing_unit_provenance_file,
+    file.path(housing_unit_results_dir, basename(housing_unit_provenance_file)),
+    overwrite = overwrite
+  )) {
+    stop("Could not publish housing-unit population outputs.")
+  }
+}
+
 # Record the grid used by these published results.
 write.csv(
   x = data.frame(

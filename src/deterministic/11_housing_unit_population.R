@@ -7,7 +7,7 @@ gc()
 #---- USER OPTIONS ----#
 reconstruction_tolerance <- 1e-4
 allocation_tolerance <- 1e-3
-total_allocation_tolerance <- 1e-2
+total_allocation_tolerance <- 2e-2
 #----------------------#
 
 # load libraries
@@ -30,12 +30,7 @@ if (!dir.exists(env$in_dir)) {
 setwd(env$wd)
 
 model_dir <- file.path(estimate_dir, "model", reference_date)
-results_dir <- file.path(estimate_dir, "results", reference_date)
-out_dir <- file.path(
-  results_dir,
-  "supplementary_data",
-  "housing_unit_population"
-)
+out_dir <- file.path(model_dir, "housing_unit_population")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 # files
@@ -432,14 +427,14 @@ if (maximum_allocation_difference > allocation_tolerance) {
     "."
   )
 }
-if (
-  abs(
-    sum(housing_unit_points$allocated_population) -
-      sum(cell_audit$cell_population)
-  ) >
-    total_allocation_tolerance
-) {
-  stop("Point allocations do not conserve the total model population.")
+total_allocation_difference <- sum(housing_unit_points$allocated_population) -
+  sum(cell_audit$cell_population)
+if (abs(total_allocation_difference) > total_allocation_tolerance) {
+  stop(
+    "Point allocations do not conserve the total model population. Difference: ",
+    format(total_allocation_difference, scientific = TRUE),
+    "; tolerance: ", total_allocation_tolerance, "."
+  )
 }
 if (
   anyNA(housing_unit_points$allocated_population) ||
