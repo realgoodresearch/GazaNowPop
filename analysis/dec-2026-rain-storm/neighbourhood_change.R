@@ -28,7 +28,7 @@ output_dir <- file.path(
   env$wd,
   "out",
   "analysis",
-  "dec_2026_rain_storm_neighbourhood_change"
+  "dec-2026-rain-storm"
 )
 
 pre_dates <- c("2026-11-22", "2026-11-23", "2026-11-24")
@@ -103,6 +103,44 @@ within_range <- pmax(
   apply(post, 1, max) - apply(post, 1, min)
 )
 
+pairwise_agreement <- function(period, period_name) {
+  pairs <- combn(colnames(period), 2, simplify = FALSE)
+  do.call(rbind, lapply(pairs, function(pair) {
+    x <- period[, pair[1]]
+    y <- period[, pair[2]]
+    total_variation <- if (sum(x) > 0 && sum(y) > 0) {
+      0.5 * sum(abs(x / sum(x) - y / sum(y)))
+    } else {
+      NA_real_
+    }
+    data.frame(
+      period = period_name,
+      date_1 = pair[1],
+      date_2 = pair[2],
+      pearson_correlation = cor(x, y, method = "pearson"),
+      spearman_correlation = cor(x, y, method = "spearman"),
+      total_variation = total_variation,
+      stringsAsFactors = FALSE
+    )
+  }))
+}
+
+agreement <- rbind(
+  pairwise_agreement(pre, "before"),
+  pairwise_agreement(post, "after")
+)
+period_summary <- do.call(rbind, lapply(
+  list(before = pre, after = post),
+  function(period) data.frame(
+    mean_daily_total = mean(colSums(period)),
+    min_daily_total = min(colSums(period)),
+    max_daily_total = max(colSums(period))
+  )
+))
+period_summary$period <- rownames(period_summary)
+rownames(period_summary) <- NULL
+period_summary <- period_summary[c("period", "mean_daily_total", "min_daily_total", "max_daily_total")]
+
 comparison <- data.frame(
   ADM4_PCODE = codes,
   ADM4_EN = names_by_code,
@@ -129,12 +167,21 @@ comparison$rank_between_within_ratio <- rank(
 )
 comparison <- comparison[order(comparison$rank_absolute_change), ]
 
-dir.create(output_dir, recursive = TRUE, showWarnings = FALSE, mode = "0700")
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
 output_file <- file.path(output_dir, "neighbourhood_change.csv")
 if (file.exists(output_file)) {
   stop("Analysis output already exists; choose a reviewed new output path: ", output_file)
 }
 write.csv(comparison, output_file, row.names = FALSE, fileEncoding = "UTF-8")
-Sys.chmod(output_file, mode = "0600")
+write.csv(
+  agreement,
+  file.path(output_dir, "within_period_agreement.csv"),
+  row.names = FALSE
+)
+write.csv(
+  period_summary,
+  file.path(output_dir, "period_population_totals.csv"),
+  row.names = FALSE
+)
 
-cat("Wrote private neighbourhood comparison for six dates.\n")
+cat("Wrote neighbourhood change and within-period agreement summaries for six dates.\n")
