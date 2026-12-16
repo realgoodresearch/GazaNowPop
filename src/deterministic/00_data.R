@@ -1,6 +1,6 @@
 # Prepare deterministic inputs. Run from the repository root.
 #---- USER OPTIONS ----#
-overwrite <- FALSE
+overwrite <- TRUE
 grid_size <- 100
 telecom_filename <- "telecoms_20261214.csv"
 telecom_date_link_filename <- "telecoms_date_link.csv"
@@ -99,22 +99,13 @@ telecom_quality <- assess_telecom_inputs(
   drop_threshold = telecom_drop_threshold,
   active_providers = active_providers
 )
-private_dir <- file.path(estimate_dir, "private", "telecom_quality")
-dir.create(
-  path = private_dir,
-  recursive = TRUE,
-  showWarnings = FALSE,
-  mode = "0700"
-)
-private_csv <- file.path(
-  private_dir,
+telecom_quality_dir <- file.path(estimate_dir, "00_data")
+dir.create(telecom_quality_dir, recursive = TRUE, showWarnings = FALSE)
+telecom_quality_file <- file.path(
+  telecom_quality_dir,
   paste0("telecom_quality_", reference_date, ".csv")
 )
-if (!file.exists(private_csv)) {
-  file.create(private_csv)
-}
-stopifnot(Sys.chmod(private_csv, mode = "0600"))
-write.csv(x = telecom_quality, file = private_csv, row.names = FALSE)
+write.csv(x = telecom_quality, file = telecom_quality_file, row.names = FALSE)
 for (i in which(telecom_quality$region == "all")) {
   provider <- telecom_quality[i, ]
   flagged <- telecom_quality$provider == provider$provider &
@@ -135,7 +126,7 @@ for (i in which(telecom_quality$region == "all")) {
   )
 }
 if (!all(telecom_quality$checks_passed)) {
-  stop("Telecom input checks failed. See the private report: ", private_csv)
+  stop("Telecom input checks failed. See the report: ", telecom_quality_file)
 }
 
 # Clean and index provider records. Retain the date links used by the model.
