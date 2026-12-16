@@ -19,9 +19,9 @@ In [config.R](src/deterministic/config.R), set the reference date in `YYYY-MM-DD
 | [00_data.R](src/deterministic/00_data.R) | Check telecoms inputs for the selected date and providers. Prepare the model grid, administrative boundaries, building and tent layers, and evacuation inputs. Record source vintages in `input_vintages.csv`. |
 | [01_data_site_masterlist.R](src/deterministic/01_data_site_masterlist.R) | Optional. Download and clean displacement-site records and polygons. Run before step 20 when using its age-sex supplement. |
 | [10_model.R](src/deterministic/10_model.R) | Build tower catchments, distribute subscribers across available housing, estimate population on the grid, and split estimates between buildings and tents. |
+| [11_housing_unit_population.R](src/deterministic/11_housing_unit_population.R) | Optional. Redistribute gridded estimates to building and tent points, check conservation by cell, and record provenance before step 20. |
 | [20_results.R](src/deterministic/20_results.R) | Produce gridded and administrative summaries and neighbourhood housing coverage. Script options enable change estimates, validation, interzone summaries, and age-sex estimates. |
-| [30_housing_unit_population.R](src/deterministic/30_housing_unit_population.R) | Optional. Redistribute gridded estimates to building and tent points, check conservation by cell, and record provenance. |
-| [31_smc_validation.R](src/deterministic/31_smc_validation.R) | Optional. Compare estimates with the configured Site Management Cluster workbook using the matching outputs from steps 20 and 30. |
+| [smc_validation.R](analysis/dec-2026-rain-storm/smc_validation.R) | One-off analysis. Compare estimates with the configured Site Management Cluster workbook using matching grid and housing-unit point estimates. |
 
 For a standard estimate, run these commands after setting the options.
 

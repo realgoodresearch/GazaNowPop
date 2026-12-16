@@ -168,11 +168,12 @@ Before a dated nowcast, record and validate:
 6. Which supplemental results are required. Configure them in `20_results.R`,
    which computes the interzone table before adding age-sex estimates and
    writes separately named supplemental products. Run
-   `30_housing_unit_population.R` with the boundary used to build
-   the model grid. Use only regenerated housing-unit outputs that passed the
-   boundary and cell-allocation checks. Run optional `31_smc_validation.R`
-   with the matching population raster, regenerated point layer and provenance
-   CSV, and the intended SMC workbook.
+   `11_housing_unit_population.R` with the boundary used to build the model
+   grid. It writes point estimates under `model/<date>/housing_unit_population/`;
+   Step 20 copies the point layer and provenance into results without aggregating
+   the points. Use only regenerated outputs that passed boundary and
+   cell-allocation checks. The one-off SMC comparison lives in
+   `analysis/dec-2026-rain-storm/`.
 
 Shared deterministic settings are in `src/deterministic/config.R`. The scripts
 default to the exact 100 m grid
