@@ -31,7 +31,7 @@ Rscript src/deterministic/10_model.R
 Rscript src/deterministic/20_results.R
 ```
 
-With default grid and boundary settings, the workflow root is `<wd>/out/deterministic/coastal-tents-v1/exact-100m-v1/`. Step 00 writes shared inputs to `data/`. Steps 10 and 20 write to `model/<date>/` and `results/<date>/supplementary_data/`. Set `active_providers` to `"P1"` or `"P2"` for an explicit single-provider run. It uses the same prepared data and writes under `single-p1/` or `single-p2/` within the workflow root. A missing feed for a selected provider stops the run.
+With default grid and boundary settings, the workflow root is `<wd>/out/deterministic/coastal-tents-v1/exact-100m-v1/`. Each grid and coverage version has its own workflow root. Step 00 writes shared prepared inputs and its telecom quality report to that root's `data/` directory; these inputs are shared across provider modes. Steps 10 and 20 write provider-specific outputs under `model/<date>/` and `results/<date>/supplementary_data/`, with single-provider outputs nested under `single-p1/` or `single-p2/`. A missing feed for a selected provider stops the run.
 
 ### Single-provider calibration
 
@@ -47,7 +47,7 @@ In step 000, specify the exports, observation dates, existing snapshot and date-
 
 The importer can fill missing coordinates from consistent reports for the same site on earlier dates. It records detected co-locations in `data/telecoms/colocation_register.csv`, including during preview. Each row applies to a provider, observation date, and group of site names separated by semicolons. `review` blocks the affected import until resolved. Use `sum` to add subscriber counts, `max` to use the highest count, `keep:SITE_NAME` to retain the named tower, or `delete` to exclude the group.
 
-Step 00 writes telecoms quality checks, including changes in tower and subscriber counts against earlier comparable dates, under `00_data/` within the selected provider-mode workflow. Step 000 import audits are written under `000_telco_import/`. Review flagged drops before interpreting changes in population. The neighbourhood housing coverage output from step 20 reports the share of available housing inside modelled catchments for the selected network or networks. It describes modelled coverage and contains no tower or subscriber counts.
+Step 00 writes telecoms quality checks, including changes in tower and subscriber counts against earlier comparable dates, in the selected workflow's `data/` directory. Step 000 import audits are written under `out/deterministic/telco_import/`. Review flagged drops before interpreting changes in population. The neighbourhood housing coverage output from step 20 reports the share of available housing inside modelled catchments for the selected network or networks. It describes modelled coverage and contains no tower or subscriber counts.
 
 ### Multiple dates and external analyses
 

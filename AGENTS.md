@@ -71,7 +71,7 @@
   links as read-only during import. Write reviewed imports to new files and
   keep coordinate repairs out of the source exports.
 - Keep the co-location register at `data/telecoms/colocation_register.csv` in the external project data directory
-  and import audits under the script-named `out/deterministic/000_telco_import/` directory.
+  and import audits under `out/deterministic/telco_import/`.
   Register decisions apply to a specific provider and observation date.
   When given a register path, previews append newly detected groups as
   `review`. Pending review entries do not authorize combining subscriber counts.
@@ -186,8 +186,15 @@ reconstruct the model's housing inputs. Use `grid_version <- "historical"` and
 Keep both dates on the same grid and coverage version for population change.
 Step `20` publishes grid metadata alongside results.
 
-Step `00` writes telecom quality checks under the provider-mode workflow's
-`00_data/` directory. Keep provider-level counts and warnings internal. Step
+Use one workflow root per grid and coverage version. Shared inputs prepared by
+Step `00`, including its telecom quality report, belong in that root's `data/`
+directory and are shared across provider modes. Provider-specific model and
+results products belong under `single-p1/`, `single-p2/`, or the default
+provider-mode paths beneath the same root. Other step-specific audits use a
+folder named for the step under `out/deterministic/`, such as `telco_import/`.
+
+Step `00` writes telecom quality checks in the shared workflow `data/`
+directory. Keep provider-level counts and warnings internal. Step
 `20` can publish the neighbourhood share of model-available
 housing covered by either provider's modelled catchments. This does not
 measure observed signal coverage.
