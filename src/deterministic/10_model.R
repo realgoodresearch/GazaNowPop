@@ -77,8 +77,6 @@ need_calibration_inputs <- use_calibration
 if (use_calibration) {
   required_calibration_vintages <- c(
     "telecom_file",
-    "telecom_baseline_dates",
-    "telecom_drop_threshold",
     "tent_date",
     "tent_file",
     "grid_version",
@@ -92,6 +90,21 @@ if (use_calibration) {
       input_vintages$coverage_version != expected_coverage) {
     stop("Prepared Step 00 inputs do not match the selected grid and coverage versions.")
   }
+}
+calibration_baseline_dates <- if ("telecom_baseline_dates" %in% names(input_vintages)) {
+  as.integer(input_vintages$telecom_baseline_dates)
+} else {
+  3L
+}
+calibration_drop_threshold <- if ("telecom_drop_threshold" %in% names(input_vintages)) {
+  as.numeric(input_vintages$telecom_drop_threshold)
+} else {
+  0.20
+}
+if (!is.finite(calibration_baseline_dates) || calibration_baseline_dates < 1L ||
+    !is.finite(calibration_drop_threshold) || calibration_drop_threshold <= 0 ||
+    calibration_drop_threshold >= 1) {
+  stop("Prepared telecom quality settings are invalid for calibration history.")
 }
 telco1 <- if ("P1" %in% active_providers || need_calibration_inputs) {
   read.csv(file.path(data_dir, "telco1.csv")) |> mutate(date = parse_input_date(date))
@@ -241,8 +254,8 @@ if (use_calibration) {
     reference_date = reference_date,
     grid_version = grid_version,
     coverage_version = coverage_version,
-    telecom_baseline_dates = as.integer(input_vintages$telecom_baseline_dates),
-    telecom_drop_threshold = as.numeric(input_vintages$telecom_drop_threshold),
+    telecom_baseline_dates = calibration_baseline_dates,
+    telecom_drop_threshold = calibration_drop_threshold,
     max_tower_radius = max_tower_radius
   )
   calibration_series <- build_calibration_series(
@@ -251,8 +264,8 @@ if (use_calibration) {
     raw_telecom_file = raw_telecom_file,
     date_link_file = file.path(data_dir, "telecoms_date_link.csv"),
     governorate_file = file.path(data_dir, "gov_geo.gpkg"),
-    telecom_baseline_dates = as.integer(input_vintages$telecom_baseline_dates),
-    telecom_drop_threshold = as.numeric(input_vintages$telecom_drop_threshold),
+    telecom_baseline_dates = calibration_baseline_dates,
+    telecom_drop_threshold = calibration_drop_threshold,
     reference_date = reference_date,
     tent_date = input_vintages$tent_date,
     grid_version = grid_version,

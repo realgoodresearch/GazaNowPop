@@ -306,7 +306,12 @@ build_calibration_series <- function(
     stop("Could not create a private staging folder for the calibration series.")
   }
   Sys.chmod(staging_dir, mode = "0700")
-  on.exit(if (dir.exists(staging_dir)) unlink(staging_dir, recursive = TRUE), add = TRUE)
+  on.exit(
+    if (!is.null(staging_dir) && dir.exists(staging_dir)) {
+      unlink(staging_dir, recursive = TRUE)
+    },
+    add = TRUE
+  )
 
   zone_values <- as.integer(values(neighborhood_grid, mat = FALSE))
   all_factors <- vector("list", length(history_dates) * 2L)
