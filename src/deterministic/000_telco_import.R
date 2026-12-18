@@ -55,6 +55,8 @@ source(here::here(".env"), local = env)
 telecom_dir <- file.path(env$in_dir, "telecoms")
 source_dir <- file.path(dirname(env$in_dir), "data", "telecoms")
 imports$input_file <- file.path(source_dir, imports$input_file)
+audit_dir <- file.path(env$wd, "out", "deterministic", "telco_import")
+dir.create(path = audit_dir, recursive = TRUE, showWarnings = FALSE)
 
 # A preview can add pending reviews to the register, but writes no snapshot.
 output_file <- output_date_link_file <- output_audit_file <- NULL
@@ -74,15 +76,20 @@ if (!is.null(output_filename)) {
       paste0(tools::file_path_sans_ext(output_filename), "_date_link.csv")
     )
   }
-  audit_dir <- file.path(
-    env$wd,
-    "out",
-    "deterministic",
-    "telco_import"
-  )
-  dir.create(path = audit_dir, recursive = TRUE, showWarnings = FALSE)
   output_audit_file <- file.path(audit_dir, output_filename)
 }
+
+source(here::here("src", "pipeline_logging.R"))
+log_prefix <- paste(
+  "000_telco_import",
+  paste(sort(unique(imports$provider)), collapse = "-"),
+  min(imports$observation_date),
+  "to",
+  max(imports$observation_date),
+  sep = "_"
+)
+log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
+run_log <- start_pipeline_log(log_dir = audit_dir, prefix = log_prefix)
 
 result <- telco_import(
   imports = imports,
@@ -95,3 +102,4 @@ result <- telco_import(
   output_audit_file = output_audit_file
 )
 print(result$checks, row.names = FALSE)
+finish_pipeline_log(run_log)

@@ -131,6 +131,18 @@ if (!overwrite && length(existing_outputs)) {
   )
 }
 
+source(here::here("src", "pipeline_logging.R"))
+log_coverage <- if (is.null(coverage_version)) "historical" else coverage_version
+log_prefix <- paste(
+  "00_data", provider_mode, reference_date, log_coverage, grid_version,
+  sep = "_"
+)
+log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
+run_log <- start_pipeline_log(
+  log_dir = file.path(workflow_dir, "logs"),
+  prefix = log_prefix
+)
+
 #---- prepare inputs ----#
 dir.create(path = data_dir, recursive = TRUE, showWarnings = FALSE)
 
@@ -340,6 +352,7 @@ write.csv(
   file = file.path(buffer_dir, "manifest.csv"),
   row.names = FALSE
 )
+
 stopifnot(file.copy(
   from = evac_file,
   to = file.path(data_dir, "evacuation_orders.csv"),
@@ -390,3 +403,5 @@ write.csv(
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE
 )
+
+finish_pipeline_log(run_log)

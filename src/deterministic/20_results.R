@@ -43,6 +43,17 @@ model_dir <- file.path(estimate_dir, "model", reference_date)
 out_dir <- file.path(estimate_dir, "results", reference_date)
 
 source(file.path(src_dir, "20_results_fun.R"))
+source(here::here("src", "pipeline_logging.R"))
+log_coverage <- if (is.null(coverage_version)) "historical" else coverage_version
+log_prefix <- paste(
+  "20_results", provider_mode, reference_date, log_coverage, grid_version,
+  sep = "_"
+)
+log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
+run_log <- start_pipeline_log(
+  log_dir = file.path(workflow_dir, "logs"),
+  prefix = log_prefix
+)
 
 # Load the population raster and its building and tent components.
 population_file <- file.path(model_dir, "population.tif")
@@ -376,3 +387,5 @@ if (!is.null(validation_file)) {
     overwrite = overwrite
   )
 }
+
+finish_pipeline_log(run_log)
