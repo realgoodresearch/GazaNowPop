@@ -33,6 +33,8 @@ Rscript src/deterministic/20_results.R
 
 With default grid and boundary settings, the workflow root is `<wd>/out/deterministic/coastal-tents-v1/exact-100m-v1/`. Each grid and coverage version has its own workflow root. Step 00 writes shared prepared inputs and its telecom quality report to that root's `data/` directory; these inputs are shared across provider modes. Steps 10 and 20 write provider-specific outputs under `model/<date>/` and `results/<date>/supplementary_data/`, with single-provider outputs nested under `single-p1/` or `single-p2/`. A missing feed for a selected provider stops the run.
 
+Step 00 checks all of its output paths before writing. With `overwrite <- FALSE`, it stops before any writes if one or more outputs already exist. With `overwrite <- TRUE`, it replaces the Step 00 outputs for the selected workflow root.
+
 ### Single-provider calibration
 
 `single_provider_method` in `config.R` selects `"recency_weighted_cap"` (the default) or `"uncalibrated"`. The calibrated method derives provider-specific neighborhood factors from earlier QA-passing dates with both providers. It caps each date's factors to `[0.5, 2.0]`, combines them with a 90-day half-life, adjusts covered population, and preserves the 2.1 million total. P1+P2 runs continue to use the existing two-provider estimate.

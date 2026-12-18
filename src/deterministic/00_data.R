@@ -85,6 +85,51 @@ buffer_manifest <- data.frame(
   raster_file = paste0("evac_buffer_", buffer_dates, ".tif")
 )
 
+# Check every Step 00 output before writing any of them.
+if (!is.logical(overwrite) || length(overwrite) != 1L || is.na(overwrite)) {
+  stop("Set overwrite to TRUE or FALSE.")
+}
+
+admin_output_files <- unlist(lapply(c("gov", "mun", "nbr"), function(level) {
+  stem <- file.path(data_dir, level)
+  paste0(stem, c("_grid.tif", "_geo.gpkg", "_geo.csv"))
+}))
+buffer_output_files <- file.path(
+  data_dir,
+  "evacuation_buffers",
+  buffer_manifest$raster_file
+)
+step00_outputs <- c(
+  file.path(data_dir, paste0("telecom_quality_", reference_date, ".csv")),
+  file.path(data_dir, c("telco1.csv", "telco2.csv", "telecoms_date_link.csv")),
+  admin_output_files,
+  if (!is.null(coastal_tent_file)) {
+    file.path(data_dir, "coastal_cell_assignments.csv")
+  },
+  file.path(data_dir, c("mastergrid.tif", "evac_grid.tif")),
+  buffer_output_files,
+  file.path(data_dir, "evacuation_buffers", "manifest.csv"),
+  file.path(data_dir, c(
+    "evacuation_orders.csv",
+    "housing.tif",
+    "housing_proportion_undamaged.tif",
+    "bldg_destroyed.tif",
+    "tent_count.tif",
+    "input_vintages.csv"
+  ))
+)
+if (anyDuplicated(step00_outputs)) {
+  stop("Step 00 output paths are not unique.")
+}
+existing_outputs <- step00_outputs[file.exists(step00_outputs)]
+if (!overwrite && length(existing_outputs)) {
+  stop(
+    "Step 00 found existing outputs and overwrite is FALSE. No outputs were written. ",
+    "Set overwrite to TRUE to replace all Step 00 outputs, or move the existing ",
+    "outputs before preparing this workflow. Existing paths: ",
+    paste(existing_outputs, collapse = ", ")
+  )
+}
 
 #---- prepare inputs ----#
 dir.create(path = data_dir, recursive = TRUE, showWarnings = FALSE)
