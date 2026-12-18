@@ -38,6 +38,27 @@ valid_telco_coordinates <- function(records) {
     is.finite(records$longitude) & abs(records$longitude) <= 180
 }
 
+# Find exact row-set matches to historical observations from either provider.
+# Sort the fields so export row order does not affect the comparison.
+find_historical_telco_matches <- function(records, history) {
+  fields <- c("site_name", "latitude", "longitude", "number_of_subscriptions")
+  historical_dates <- sort(unique(history$date[!is.na(history$date)]))
+  matched <- historical_dates[vapply(historical_dates, function(date) {
+    candidate <- history[history$date == date, fields, drop = FALSE]
+    current <- records[fields]
+    if (nrow(candidate) != nrow(current)) return(FALSE)
+    candidate <- candidate[do.call(order, candidate), , drop = FALSE]
+    current <- current[do.call(order, current), , drop = FALSE]
+    rownames(candidate) <- rownames(current) <- NULL
+    isTRUE(all.equal(candidate, current, check.attributes = FALSE))
+  }, logical(1))]
+  matched <- matched[matched != records$date[1]]
+  list(
+    dates = matched,
+    providers = sort(unique(history$provider[history$date %in% matched]))
+  )
+}
+
 # Use the latest prior location only if the recent observations agree.
 recover_telco_coordinates <- function(records, history) {
   earlier <- history[history$provider == records$provider[1] &
@@ -262,6 +283,8 @@ telco_import <- function(imports, history_file, date_link_file,
     }
     repair <- recover_telco_coordinates(rows, history)
     rows <- unique(repair$records)
+    historical_matches <- find_historical_telco_matches(rows, history)
+    historical_exact_match <- length(historical_matches$dates) > 0L
     previous <- history[history$provider == input$provider &
                         history$date == input$observation_date, ]
     # The importer appends observations. Require a pre-import snapshot to replace
@@ -287,6 +310,9 @@ telco_import <- function(imports, history_file, date_link_file,
       observation_date = input$observation_date,
       recovered_coordinates = sum(!is.na(repair$source_dates)),
       coordinate_source_dates = paste(sort(unique(na.omit(repair$source_dates))), collapse = ";"),
+      historical_exact_match = historical_exact_match,
+      historical_match_dates = paste(historical_matches$dates, collapse = ";"),
+      historical_match_providers = paste(historical_matches$providers, collapse = ";"),
       identical_rows_removed = nrow(repair$records) - nrow(rows),
       invalid_coordinates = invalid_coordinates, invalid_counts = invalid_counts,
       missing_site_names = missing_site_names,
@@ -297,7 +323,7 @@ telco_import <- function(imports, history_file, date_link_file,
       new_review_entries = if (is.null(reviews[[i]])) 0L else nrow(reviews[[i]]),
       overlapping_register_groups = overlapping,
       passed = !any(c(no_records, delete_requires_earlier_snapshot, invalid_coordinates,
-                      invalid_counts, missing_site_names,
+                      invalid_counts, missing_site_names, historical_exact_match,
                       repeated_sites, repeated_locations) > 0)
     )
     if (checks[[i]]$passed) {

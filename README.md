@@ -47,6 +47,8 @@ In step 000, specify the exports, observation dates, existing snapshot and date-
 
 The importer can fill missing coordinates from consistent reports for the same site on earlier dates. It records detected co-locations in `data/telecoms/colocation_register.csv`, including during preview. Each row applies to a provider, observation date, and group of site names separated by semicolons. `review` blocks the affected import until resolved. Use `sum` to add subscriber counts, `max` to use the highest count, `keep:SITE_NAME` to retain the named tower, or `delete` to exclude the group.
 
+Import checks also compare each prepared export with complete historical date-level row sets from both P1 and P2. An exact match to a different historical date is flagged with the matching date and provider and blocks snapshot writing. This catches reused exports and possible provider or observation-date mis-specification; the check runs after coordinate recovery and does not print telecom records.
+
 Step 00 writes telecoms quality checks, including changes in tower and subscriber counts against earlier comparable dates, in the selected workflow's `data/` directory. Step 000 import audits are written under `out/deterministic/telco_import/`. Review flagged drops before interpreting changes in population. The neighbourhood housing coverage output from step 20 reports the share of available housing inside modelled catchments for the selected network or networks. It describes modelled coverage and contains no tower or subscriber counts.
 
 ### Multiple dates and external analyses
