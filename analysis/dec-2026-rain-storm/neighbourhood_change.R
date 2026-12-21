@@ -167,20 +167,30 @@ comparison$rank_between_within_ratio <- rank(
 )
 comparison <- comparison[order(comparison$rank_absolute_change), ]
 
-dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
-output_file <- file.path(output_dir, "neighbourhood_change.csv")
-if (file.exists(output_file)) {
-  stop("Analysis output already exists; choose a reviewed new output path: ", output_file)
+output_files <- file.path(
+  output_dir,
+  c(
+    "neighbourhood_change.csv",
+    "within_period_agreement.csv",
+    "period_population_totals.csv"
+  )
+)
+if (file.exists(output_dir) && !dir.exists(output_dir)) {
+  stop("Analysis output path exists but is not a directory: ", output_dir)
 }
-write.csv(comparison, output_file, row.names = FALSE, fileEncoding = "UTF-8")
+if (any(dir.exists(output_files))) {
+  stop("An expected CSV output path is a directory; refusing to write.")
+}
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+write.csv(comparison, output_files[[1]], row.names = FALSE, fileEncoding = "UTF-8")
 write.csv(
   agreement,
-  file.path(output_dir, "within_period_agreement.csv"),
+  output_files[[2]],
   row.names = FALSE
 )
 write.csv(
   period_summary,
-  file.path(output_dir, "period_population_totals.csv"),
+  output_files[[3]],
   row.names = FALSE
 )
 

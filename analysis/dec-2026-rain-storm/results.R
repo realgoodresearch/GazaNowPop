@@ -31,7 +31,6 @@ if (provider_mode != "P2") {
 }
 
 results_root <- file.path(estimate_dir, "results")
-model_root <- file.path(estimate_dir, "model")
 data_dir <- file.path(workflow_dir, "data")
 release_dir <- file.path(env$wd, "out", "analysis", "dec-2026-rain-storm", "results")
 if (dir.exists(release_dir)) {
@@ -64,37 +63,10 @@ read_metadata <- function(date) {
 
 read_daily <- function(date) {
   total_file <- supplementary_file(date, paste0("pop_grid_", date, ".tif"))
-  model_dir <- file.path(model_root, date)
-  building_file <- file.path(model_dir, "pop_bldgs.tif")
-  tent_file <- file.path(model_dir, "pop_tents.tif")
-  required <- c(total_file, building_file, tent_file)
-  if (any(!file.exists(required))) {
-    stop("Missing population rasters for ", date, ": ",
-         paste(required[!file.exists(required)], collapse = ", "))
-  }
-  rasters <- list(
-    total = rast(total_file),
-    buildings = rast(building_file),
-    tents = rast(tent_file)
-  )
-  if (any(vapply(rasters, nlyr, numeric(1)) != 1) ||
-      !all(vapply(
-        rasters[-1],
-        function(x) compareGeom(rasters$total, x, stopOnError = FALSE),
-        logical(1)
-      ))) {
-    stop("Total, building, and tent rasters do not align for ", date, ".")
-  }
-  component_error <- global(
-    abs(rasters$total - rasters$buildings - rasters$tents),
-    "max",
-    na.rm = TRUE
-  )[1, 1]
-  if (!is.finite(component_error) || component_error > 0.001) {
-    stop("Building and tent components do not reproduce total population for ", date, ".")
-  }
-  rasters$metadata <- read_metadata(date)
-  rasters
+  if (!file.exists(total_file)) stop("Missing population grid for ", date, ": ", total_file)
+  total <- rast(total_file)
+  if (nlyr(total) != 1L) stop("Expected one population layer for ", date, ".")
+  list(total = total, metadata = read_metadata(date))
 }
 
 daily <- setNames(lapply(all_dates, read_daily), all_dates)
@@ -137,9 +109,9 @@ check_same_missing_cells <- function(rasters, label) {
   }
 }
 
-mean_raster <- function(dates, component, output_file) {
-  rasters <- lapply(dates, function(date) daily[[date]][[component]])
-  check_same_missing_cells(rasters, component)
+mean_raster <- function(dates, output_file) {
+  rasters <- lapply(dates, function(date) daily[[date]]$total)
+  check_same_missing_cells(rasters, "total population")
   stacked <- rast(rasters)
   names(stacked) <- dates
   intermediate_file <- tempfile("storm_period_mean_", fileext = ".tif")
@@ -151,11 +123,7 @@ mean_raster <- function(dates, component, output_file) {
     overwrite = FALSE,
     wopt = list(gdal = c("COMPRESS=LZW", "TILED=YES"))
   )
-  names(result) <- if (identical(component, "total")) {
-    "mastergrid"
-  } else {
-    paste0("pop_", component)
-  }
+  names(result) <- "mastergrid"
   writeRaster(
     result,
     output_file,
@@ -182,12 +150,14 @@ dir.create(before_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(after_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(change_dir, recursive = TRUE, showWarnings = FALSE)
 
-before_total <- mean_raster(before_dates, "total", file.path(before_dir, paste0("pop_grid_", before_reference, ".tif")))
-after_total <- mean_raster(after_dates, "total", file.path(after_dir, paste0("pop_grid_", after_reference, ".tif")))
-before_buildings <- mean_raster(before_dates, "buildings", tempfile("before_buildings_", fileext = ".tif"))
-after_buildings <- mean_raster(after_dates, "buildings", tempfile("after_buildings_", fileext = ".tif"))
-before_tents <- mean_raster(before_dates, "tents", tempfile("before_tents_", fileext = ".tif"))
-after_tents <- mean_raster(after_dates, "tents", tempfile("after_tents_", fileext = ".tif"))
+before_total <- mean_raster(
+  before_dates,
+  file.path(before_dir, paste0("pop_grid_", before_reference, ".tif"))
+)
+after_total <- mean_raster(
+  after_dates,
+  file.path(after_dir, paste0("pop_grid_", after_reference, ".tif"))
+)
 
 change_file <- file.path(change_dir, paste0("pop_grid_change_", after_reference, ".tif"))
 population_change <- calculate_population_change(
@@ -220,7 +190,7 @@ admin_levels <- list(
 )
 
 period_admin <- list(before = list(), after = list())
-make_period_admin <- function(level, spec, dates, period, total, buildings, tents, out_dir) {
+make_period_admin <- function(level, spec, dates, period, total, out_dir) {
   reference_date <- if (identical(period, before_label)) before_reference else after_reference
   boundary <- st_read(file.path(data_dir, spec$boundary), quiet = TRUE)
   zones <- rast(file.path(data_dir, spec$zones))
@@ -229,8 +199,6 @@ make_period_admin <- function(level, spec, dates, period, total, buildings, tent
   }
   result <- summarise_population_by_area(
     population = total,
-    pop_bldgs = buildings,
-    pop_tents = tents,
     boundary = boundary,
     zones = zones,
     reference_date = reference_date,
@@ -278,12 +246,10 @@ make_period_admin <- function(level, spec, dates, period, total, buildings, tent
 for (level in names(admin_levels)) {
   spec <- admin_levels[[level]]
   period_admin$before[[level]] <- make_period_admin(
-    level, spec, before_dates, before_label, before_total,
-    before_buildings, before_tents, before_dir
+    level, spec, before_dates, before_label, before_total, before_dir
   )
   period_admin$after[[level]] <- make_period_admin(
-    level, spec, after_dates, after_label, after_total,
-    after_buildings, after_tents, after_dir
+    level, spec, after_dates, after_label, after_total, after_dir
   )
 }
 

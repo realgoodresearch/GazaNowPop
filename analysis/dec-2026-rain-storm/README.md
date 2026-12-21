@@ -1,66 +1,94 @@
-# December 2026 rain storm analysis
+# December 2026 rain-storm analysis
 
-## Purpose
+## Purpose and comparison design
 
-Compare neighbourhood population estimates across three dates before the storm
-and three dates after it, then identify neighbourhoods with the largest mean
-population changes.
+The primary before/after comparison uses the established single-P2
+deterministic estimates for all six dates. Each period is the arithmetic mean
+of its three daily estimates:
 
-## Run order and inputs
+- Before: 2026-11-22, 2026-11-23, and 2026-11-24; reference date
+  2026-11-23.
+- After: 2026-12-06, 2026-12-07, and 2026-12-08; reference date
+  2026-12-07.
 
-Run `neighbourhood_change.R` after Step 20 has produced neighbourhood results
-for all six dates:
+The three dates in each period are recorded in output metadata. P1+P2 estimates
+for Dec 6–8 are a sensitivity comparison for the after-period mean only. The
+primary storm change is single-P2 after mean minus single-P2 before mean. The
+sensitivity also calculates P1+P2 after mean minus single-P2 before mean to
+show how the change map would differ if the paired after-period estimate were
+used. Single-P2 before estimates are not compared directly with P1+P2 after
+estimates as the primary result.
 
-- Before: 2026-11-22, 2026-11-23, and 2026-11-24
-- After: 2026-12-06, 2026-12-07, and 2026-12-08
+## Inputs and workflow
 
-The script reads the P2 results from the configured `coastal-tents-v1` and
-`exact-100m-v1` workflow. It checks that every date has the same neighbourhood
-codes and valid population values. The output is written to
-`wd/out/analysis/dec-2026-rain-storm/neighbourhood_change.csv`.
+These scripts consume existing Step 20 results; they do not run or modify the
+deterministic workflow or model outputs.
 
-Run `results.R` after Step 20 has produced all six dates' population grids,
-building and tent component rasters, grid metadata, and administrative tables.
-It writes the data release under
-`wd/out/analysis/dec-2026-rain-storm/results/` and refuses to overwrite an
-existing release directory.
+- Single-P2 primary inputs for all six dates:
+  `wd/out/deterministic/coastal-tents-v1/exact-100m-v1/single-p2/results/`.
+- P1+P2 sensitivity inputs for Dec 6–8:
+  `wd/out/deterministic/coastal-tents-v1/exact-100m-v1/results/`.
+- Shared boundaries and zone grids:
+  `wd/out/deterministic/coastal-tents-v1/exact-100m-v1/data/`.
 
-## Period data release
+All estimates use the `exact-100m-v1` grid and `coastal-tents-v1` coverage.
+The scripts validate result metadata, grid geometry, missing-cell alignment,
+administrative identifiers, population values, and conservation of the
+2.1-million total before writing summaries.
 
-The release uses the arithmetic mean of each three-day period:
+Run from the repository root after the required existing outputs are present:
 
-- Before: 2026-11-22 through 2026-11-24
-- After: 2026-12-06 through 2026-12-08
+1. `Rscript analysis/dec-2026-rain-storm/neighbourhood_change.R` calculates
+   daily and period summaries for single-P2 neighbourhood results, including
+   within-period variation.
+2. `Rscript analysis/dec-2026-rain-storm/results.R` creates the existing
+   single-P2 period release. It refuses to overwrite its output directory.
+3. `Rscript analysis/dec-2026-rain-storm/provider_mode_comparison.R` compares
+   the primary single-P2 result with the P1+P2 after-period sensitivity at the
+   grid and governorate, municipality, and neighbourhood levels.
 
-The Step 20-style `date` fields and filenames use the central dates
-2026-11-23 and 2026-12-07 as the period reference dates. Each output also
-records its full three-day period so the central date is not mistaken for a
-single-day estimate.
+The P2 period release remains at
+`wd/out/analysis/dec-2026-rain-storm/results/`. The comparison summaries are
+written separately to
+`wd/out/analysis/dec-2026-rain-storm/single-p2-primary_p1-p2-sensitivity/`.
+Both locations resolve beneath `wd` from the repository's local `.env`.
+Population outputs remain outside the repository.
 
-It contains 100 m GeoTIFFs for each period mean, after-minus-before population
-change, and percent change. Percent change is `100 * change / before_mean`;
-cells with a zero before-period value have `NA` percent change.
+## Outputs and measures
 
-For governorates, municipalities, and neighbourhoods, the release contains
-Step 20-style CSV and GeoPackage tables for both period means and the change.
-The period tables retain the standard administrative identifiers, `date`,
-`pop_raw`, rounded `population`, `prop_in_bldgs`, and `prop_in_tents` fields,
-with additional fields identifying the three dates and arithmetic-mean
-summary. The change tables retain `pop_change_raw` and Step 20-rounded
-`pop_change`, and add before/after raw totals and `percent_change`.
+`results.R` produces 100 m GeoTIFFs for the two single-P2 period means,
+after-minus-before population change, and percent change. It also produces
+Step 20-style CSV and GeoPackage period and change tables for governorates,
+municipalities, and neighbourhoods. Tables retain the standard identifiers,
+raw and rounded population fields, and period metadata. They do not include
+building/tent proportions. Percent change is `100 * change / before_mean`; zero
+before-period values have `NA` percent change.
 
-The administrative period means are calculated from the mean rasters with the
-same prepared zone grids and summary functions used by Step 20. The script
-checks them against the means of the six existing Step 20 administrative
-tables. Percent changes use the unrounded raw period means. The raster and
-administrative outputs use the same 100 m grid, CRS, boundaries, codes, and
-rounding conventions as the daily results.
+`provider_mode_comparison.R` writes metadata, daily total checks, grid metrics,
+grid spatial-pattern counts, administrative metrics, an effect-magnitude
+comparison, and per-area comparison tables. The effect-magnitude table places
+the mode effect (paired versus single-P2 after mean) beside the primary
+single-P2 before/after effect at grid and administrative levels. It reports
+net population differences, sums of absolute spatial differences, total
+variation, and their ratio. The sensitivity metrics include the paired-mode after-period
+difference, an alternative after-minus-before change, and the difference
+between that alternative and the primary change. At grid and administrative
+levels, absolute differences describe the size of redistribution even when
+the net total change is close to zero. Allocation total variation is
+`0.5 * sum(abs(a / sum(a) - b / sum(b)))`; it measures spatial redistribution
+between normalized estimates. Absolute population differences are also
+reported. Governorate, municipality, and neighbourhood tables include the
+primary and alternative changes for each administrative unit, allowing the
+spatial pattern and direction of changes to be reviewed. Grid pattern counts
+use a one-person threshold to avoid counting floating-point noise as a change.
 
-## Measures and interpretation
+`neighbourhood_change.R` reports within-period daily variability. Its
+`anova_style_between_within_ratio` is descriptive only; it is not an ANOVA
+test and provides no F statistic, p-value, or confidence interval. Provider
+mode differences are allocation differences and should not be interpreted as
+observed telecommunications coverage loss.
 
-The output includes each period's mean population, the absolute and percentage
-change between means, and within-period variation. The
-`anova_style_between_within_ratio` compares between-period separation with
-within-period variation. It is a descriptive stability measure, not an ANOVA
-test: it does not provide an F statistic, p-value, or confidence interval.
-Use it alongside the change measures when ranking neighbourhoods.
+Step 20 and this period-release script leave the model's building and tent
+component rasters unchanged. The previously generated period release remains
+as originally written; rerunning `results.R` requires a new release directory
+because it refuses to overwrite an existing release.

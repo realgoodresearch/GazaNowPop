@@ -2,7 +2,7 @@
 #---- USER OPTIONS ----#
 overwrite <- TRUE
 grid_size <- 100
-telecom_filename <- "telecoms_20261218.csv"
+telecom_filename <- "telecoms_20260714.csv"
 telecom_date_link_filename <- "telecoms_date_link.csv"
 telecom_baseline_dates <- 3L
 telecom_drop_threshold <- 0.20 # Flag drops exceeding 20%; review before interpreting.
@@ -109,14 +109,17 @@ step00_outputs <- c(
   file.path(data_dir, c("mastergrid.tif", "evac_grid.tif")),
   buffer_output_files,
   file.path(data_dir, "evacuation_buffers", "manifest.csv"),
-  file.path(data_dir, c(
-    "evacuation_orders.csv",
-    "housing.tif",
-    "housing_proportion_undamaged.tif",
-    "bldg_destroyed.tif",
-    "tent_count.tif",
-    "input_vintages.csv"
-  ))
+  file.path(
+    data_dir,
+    c(
+      "evacuation_orders.csv",
+      "housing.tif",
+      "housing_proportion_undamaged.tif",
+      "bldg_destroyed.tif",
+      "tent_count.tif",
+      "input_vintages.csv"
+    )
+  )
 )
 if (anyDuplicated(step00_outputs)) {
   stop("Step 00 output paths are not unique.")
@@ -132,9 +135,17 @@ if (!overwrite && length(existing_outputs)) {
 }
 
 source(here::here("src", "pipeline_logging.R"))
-log_coverage <- if (is.null(coverage_version)) "historical" else coverage_version
+log_coverage <- if (is.null(coverage_version)) {
+  "historical"
+} else {
+  coverage_version
+}
 log_prefix <- paste(
-  "00_data", provider_mode, reference_date, log_coverage, grid_version,
+  "00_data",
+  provider_mode,
+  reference_date,
+  log_coverage,
+  grid_version,
   sep = "_"
 )
 log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
