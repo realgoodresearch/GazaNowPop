@@ -22,6 +22,9 @@
     cross-validation, map estimates, and prepare results.
 - Source datasets and generated outputs normally live outside tracked source
   files. Local paths and API credentials are supplied through `.env`.
+- Put standalone population analysis scripts in `analysis/`. Write generated
+  analysis products under `wd/out/analysis/<script_name>/`; keep sensitive
+  population results out of the repository.
 
 ## Communication and authorization
 
@@ -34,6 +37,13 @@
   vintages, model type and version, parameters, output location, overwrite
   behavior, and expected runtime. Ask before choosing any of these when the
   choice would affect the scientific or humanitarian interpretation.
+- If an unresolved question or choice affects the task's scope, inputs,
+  methods, interpretation, or outputs, stop the dependent work and discuss it
+  with the user before deciding. Do not treat silence or an unanswered
+  question as approval to choose and proceed. State what is unclear, why it
+  matters, and the decision needed; continue only work that does not depend on
+  that decision. Once the user has resolved the choice, proceed without asking
+  them to approve it again.
 - Report assumptions, warnings, failed checks, and blockers plainly. Do not
   describe a run as successful merely because a script completed.
 
@@ -61,7 +71,7 @@
   links as read-only during import. Write reviewed imports to new files and
   keep coordinate repairs out of the source exports.
 - Keep the co-location register at `data/telecoms/colocation_register.csv` in the external project data directory
-  and import audits with private telecom data.
+  and import audits under `out/deterministic/telco_import/`.
   Register decisions apply to a specific provider and observation date.
   When given a register path, previews append newly detected groups as
   `review`. Pending review entries do not authorize combining subscriber counts.
@@ -77,10 +87,12 @@
    desired outcome, scope, acceptance criteria, and important non-goals.
 2. Create an issue-scoped branch from `main`, named
    `issue-<number>-<short-description>`.
-3. Keep the issue current with brief comments at important planning and
-   verified implementation milestones. Record enough decisions, validation,
-   and next steps for another contributor to resume. Use real Markdown line
-   breaks, not literal `\n`, and verify comments after posting.
+3. Keep the issue current with concise comments at every major planning,
+   execution, analysis, and verified implementation milestone. Record what was
+   completed, validation performed, new findings or decisions, blockers, and
+   actionable TODOs so another contributor can resume. Keep sensitive inputs
+   and outputs out of issue comments. Use real Markdown line breaks, not
+   literal `\n`, and verify comments after posting.
 4. Keep each change focused. Do not mix a dated operational update, model
    change, refactor, dependency change, or unrelated cleanup in one commit.
 5. Commit at meaningful, verified milestones with concise imperative subjects.
@@ -156,11 +168,12 @@ Before a dated nowcast, record and validate:
 6. Which supplemental results are required. Configure them in `20_results.R`,
    which computes the interzone table before adding age-sex estimates and
    writes separately named supplemental products. Run
-   `30_housing_unit_population.R` with the boundary used to build
-   the model grid. Use only regenerated housing-unit outputs that passed the
-   boundary and cell-allocation checks. Run optional `31_smc_validation.R`
-   with the matching population raster, regenerated point layer and provenance
-   CSV, and the intended SMC workbook.
+   `11_housing_unit_population.R` with the boundary used to build the model
+   grid. It writes point estimates under `model/<date>/housing_unit_population/`;
+   Step 20 copies the point layer and provenance into results without aggregating
+   the points. Use only regenerated outputs that passed boundary and
+   cell-allocation checks. The one-off SMC comparison lives in
+   `analysis/dec-2026-rain-storm/`.
 
 Shared deterministic settings are in `src/deterministic/config.R`. The scripts
 default to the exact 100 m grid
@@ -174,9 +187,16 @@ reconstruct the model's housing inputs. Use `grid_version <- "historical"` and
 Keep both dates on the same grid and coverage version for population change.
 Step `20` publishes grid metadata alongside results.
 
-Step `00` writes telecom quality checks under the workflow's
-`private/telecom_quality/` directory. Keep provider-level counts and warnings
-internal. Step `20` can publish the neighbourhood share of model-available
+Use one workflow root per grid and coverage version. Shared inputs prepared by
+Step `00`, including its telecom quality report, belong in that root's `data/`
+directory and are shared across provider modes. Provider-specific model and
+results products belong under `single-p1/`, `single-p2/`, or the default
+provider-mode paths beneath the same root. Other step-specific audits use a
+folder named for the step under `out/deterministic/`, such as `telco_import/`.
+
+Step `00` writes telecom quality checks in the shared workflow `data/`
+directory. Keep provider-level counts and warnings internal. Step
+`20` can publish the neighbourhood share of model-available
 housing covered by either provider's modelled catchments. This does not
 measure observed signal coverage.
 

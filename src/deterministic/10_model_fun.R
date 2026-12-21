@@ -189,7 +189,8 @@ merge_masked_voronoi <- function(towers, voronoi, mask) {
     voronoi_new <- voronoi
   } else {
     # copy working sf
-    work_polys <- voronoi %>% st_make_valid() %>% mutate(tower_id_merged = NA)
+    # Keep the auxiliary merged ID textual as single IDs may later become joined labels.
+    work_polys <- voronoi %>% st_make_valid() %>% mutate(tower_id_merged = NA_character_)
     work_points <- towers %>% st_make_valid()
 
     # process each zero-sum polygon, updating work_polys as we go to avoid double-merge conflicts
@@ -245,11 +246,11 @@ merge_masked_voronoi <- function(towers, voronoi, mask) {
       # create new attributes: keep a merged id (adjust as you prefer)
       merged_row <- poly_b[1, ] # take attributes from nearest as base
       merged_row$geometry <- merged_geom
-      merged_row$tower_id_merged <- ifelse(
-        !is.finite(merged_row$tower_id_merged),
-        pid_zero,
-        paste(merged_row$tower_id_merged, pid_zero, sep = '+')
-      )
+      merged_row$tower_id_merged <- if (is.na(merged_row$tower_id_merged)) {
+        as.character(pid_zero)
+      } else {
+        paste(merged_row$tower_id_merged, as.character(pid_zero), sep = '+')
+      }
       merged_row$subscribers <- poly_a$subscribers + poly_b$subscribers
 
       # remove original two polygons from work_polys and add merged_row

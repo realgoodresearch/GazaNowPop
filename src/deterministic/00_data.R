@@ -1,8 +1,8 @@
 # Prepare deterministic inputs. Run from the repository root.
 #---- USER OPTIONS ----#
-overwrite <- FALSE
+overwrite <- TRUE
 grid_size <- 100
-telecom_filename <- "telecoms_20261016.csv"
+telecom_filename <- "telecoms_20260714.csv"
 telecom_date_link_filename <- "telecoms_date_link.csv"
 telecom_baseline_dates <- 3L
 telecom_drop_threshold <- 0.20 # Flag drops exceeding 20%; review before interpreting.
@@ -85,6 +85,74 @@ buffer_manifest <- data.frame(
   raster_file = paste0("evac_buffer_", buffer_dates, ".tif")
 )
 
+# Check every Step 00 output before writing any of them.
+if (!is.logical(overwrite) || length(overwrite) != 1L || is.na(overwrite)) {
+  stop("Set overwrite to TRUE or FALSE.")
+}
+
+admin_output_files <- unlist(lapply(c("gov", "mun", "nbr"), function(level) {
+  stem <- file.path(data_dir, level)
+  paste0(stem, c("_grid.tif", "_geo.gpkg", "_geo.csv"))
+}))
+buffer_output_files <- file.path(
+  data_dir,
+  "evacuation_buffers",
+  buffer_manifest$raster_file
+)
+step00_outputs <- c(
+  file.path(data_dir, paste0("telecom_quality_", reference_date, ".csv")),
+  file.path(data_dir, c("telco1.csv", "telco2.csv", "telecoms_date_link.csv")),
+  admin_output_files,
+  if (!is.null(coastal_tent_file)) {
+    file.path(data_dir, "coastal_cell_assignments.csv")
+  },
+  file.path(data_dir, c("mastergrid.tif", "evac_grid.tif")),
+  buffer_output_files,
+  file.path(data_dir, "evacuation_buffers", "manifest.csv"),
+  file.path(
+    data_dir,
+    c(
+      "evacuation_orders.csv",
+      "housing.tif",
+      "housing_proportion_undamaged.tif",
+      "bldg_destroyed.tif",
+      "tent_count.tif",
+      "input_vintages.csv"
+    )
+  )
+)
+if (anyDuplicated(step00_outputs)) {
+  stop("Step 00 output paths are not unique.")
+}
+existing_outputs <- step00_outputs[file.exists(step00_outputs)]
+if (!overwrite && length(existing_outputs)) {
+  stop(
+    "Step 00 found existing outputs and overwrite is FALSE. No outputs were written. ",
+    "Set overwrite to TRUE to replace all Step 00 outputs, or move the existing ",
+    "outputs before preparing this workflow. Existing paths: ",
+    paste(existing_outputs, collapse = ", ")
+  )
+}
+
+source(here::here("src", "pipeline_logging.R"))
+log_coverage <- if (is.null(coverage_version)) {
+  "historical"
+} else {
+  coverage_version
+}
+log_prefix <- paste(
+  "00_data",
+  provider_mode,
+  reference_date,
+  log_coverage,
+  grid_version,
+  sep = "_"
+)
+log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
+run_log <- start_pipeline_log(
+  log_dir = file.path(workflow_dir, "logs"),
+  prefix = log_prefix
+)
 
 #---- prepare inputs ----#
 dir.create(path = data_dir, recursive = TRUE, showWarnings = FALSE)
@@ -99,22 +167,11 @@ telecom_quality <- assess_telecom_inputs(
   drop_threshold = telecom_drop_threshold,
   active_providers = active_providers
 )
-private_dir <- file.path(estimate_dir, "private", "telecom_quality")
-dir.create(
-  path = private_dir,
-  recursive = TRUE,
-  showWarnings = FALSE,
-  mode = "0700"
-)
-private_csv <- file.path(
-  private_dir,
+telecom_quality_file <- file.path(
+  data_dir,
   paste0("telecom_quality_", reference_date, ".csv")
 )
-if (!file.exists(private_csv)) {
-  file.create(private_csv)
-}
-stopifnot(Sys.chmod(private_csv, mode = "0600"))
-write.csv(x = telecom_quality, file = private_csv, row.names = FALSE)
+write.csv(x = telecom_quality, file = telecom_quality_file, row.names = FALSE)
 for (i in which(telecom_quality$region == "all")) {
   provider <- telecom_quality[i, ]
   flagged <- telecom_quality$provider == provider$provider &
@@ -135,7 +192,7 @@ for (i in which(telecom_quality$region == "all")) {
   )
 }
 if (!all(telecom_quality$checks_passed)) {
-  stop("Telecom input checks failed. See the private report: ", private_csv)
+  stop("Telecom input checks failed. See the report: ", telecom_quality_file)
 }
 
 # Clean and index provider records. Retain the date links used by the model.
@@ -306,6 +363,7 @@ write.csv(
   file = file.path(buffer_dir, "manifest.csv"),
   row.names = FALSE
 )
+
 stopifnot(file.copy(
   from = evac_file,
   to = file.path(data_dir, "evacuation_orders.csv"),
@@ -334,6 +392,8 @@ tents <- prepare_tent_grid(
 write.csv(
   x = data.frame(
     telecom_file = basename(telecom_file),
+    telecom_baseline_dates = telecom_baseline_dates,
+    telecom_drop_threshold = telecom_drop_threshold,
     tent_date = tent_date,
     tent_file = basename(tent_file),
     building_source = damage_source,
@@ -354,3 +414,5 @@ write.csv(
   file = file.path(data_dir, "input_vintages.csv"),
   row.names = FALSE
 )
+
+finish_pipeline_log(run_log)

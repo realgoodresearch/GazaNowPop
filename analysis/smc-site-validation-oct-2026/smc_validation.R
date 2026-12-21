@@ -1,5 +1,5 @@
 # Recover SMC BLDA site polygons and compare reported population estimates.
-# Optional validation. Use a regenerated housing-unit layer from step 30.
+# One-off validation using the housing-unit point layer published by step 20.
 
 # cleanup
 rm(list = ls())
@@ -8,7 +8,7 @@ gc()
 #---- USER OPTIONS ----#
 source_workbook <- "/data/projects/gazanowpop/data/smc/12GHC_BLDA sites.xlsx"
 population_grid_file <- NULL # Override to use an explicit matching population raster.
-housing_unit_population_file <- NULL # Override to use an explicit step 30 GeoPackage.
+housing_unit_population_file <- NULL # Override to use an explicit step 20 GeoPackage.
 #----------------------#
 
 # load libraries
@@ -27,9 +27,12 @@ dir.create(env$wd, showWarnings = FALSE, recursive = TRUE)
 setwd(env$wd)
 
 results_dir <- file.path(estimate_dir, "results", reference_date)
+model_dir <- file.path(estimate_dir, "model", reference_date)
 comparison_dir <- file.path(
-  results_dir,
-  "supplementary_data",
+  env$wd,
+  "out",
+  "analysis",
+  "smc-site-validation-oct-2026",
   "smc_sites_comparison"
 )
 dir.create(comparison_dir, showWarnings = FALSE, recursive = TRUE)
@@ -76,7 +79,7 @@ if (!file.exists(population_grid_file)) {
 if (!file.exists(housing_unit_population_file)) {
   stop(
     "Housing-unit population output does not exist. Run ",
-    "30_housing_unit_population.R first: ",
+    "11_housing_unit_population.R and 20_results.R first: ",
     housing_unit_population_file
   )
 }
@@ -84,10 +87,10 @@ if (!file.exists(housing_unit_population_file)) {
 # Verify the exact raster and point layer before using either for comparison.
 provenance_file <- paste0(tools::file_path_sans_ext(housing_unit_population_file), "_provenance.csv")
 if (!file.exists(provenance_file)) {
-  stop("Housing-unit provenance is missing. Regenerate the point layer with step 30.")
+  stop("Housing-unit provenance is missing. Rerun steps 11 and 20 to regenerate the published point layer.")
 }
 provenance <- read.csv(provenance_file, colClasses = "character")
-# Existing step 30 sidecars preceded explicit grid versioning.
+# Older housing-unit sidecars may predate explicit grid versioning.
 if (!"grid_version" %in% names(provenance)) provenance$grid_version <- "historical"
 if (!"provider_mode" %in% names(provenance)) {
   provenance$provider_mode <- rep("P1+P2", nrow(provenance))
@@ -100,7 +103,7 @@ if (nrow(provenance) != 1L ||
     !identical(provenance$grid_version, grid_version) ||
     !identical(provenance$population_md5, unname(tools::md5sum(population_grid_file))) ||
     !identical(provenance$housing_points_md5, unname(tools::md5sum(housing_unit_population_file)))) {
-  stop("The point layer and population raster must match the date, provider mode, grid version, coverage version, and files recorded by step 30.")
+  stop("The point layer and population raster must match the date, provider mode, grid version, coverage version, and provenance recorded by step 11.")
 }
 population_grid <- rast(population_grid_file)
 point_layers <- st_layers(housing_unit_population_file, do_count = FALSE)

@@ -3,39 +3,42 @@
 history_filename <- "telecoms_20261016.csv"
 date_link_filename <- "telecoms_date_link.csv"
 
-# Pending P2 exports. Paths are relative to the project data/telecoms directory.
+# Storm dates from the manually reviewed date-link file. Paths are relative to
+# the project data/telecoms directory.
 imports <- data.frame(
   input_file = file.path(
-    "P2",
+    c(rep("P2", 6), rep("P1", 3)),
     c(
       "22 Nov 26.csv",
       "23 Nov 26.csv",
       "24 Nov 26.csv",
       "06 Dec 26.csv",
       "07 Dec 26.csv",
-      "08 Dec 26.csv"
+      "08 Dec 26.csv",
+      "Gaza sites and counts 6 DEC 26.xlsx",
+      "Gaza sites and counts 7 DEC 26.xlsx",
+      "Gaza sites and counts 8 DEC 26.xlsx"
     )
   ),
-  provider = "P2",
+  provider = c(rep("P2", 6), rep("P1", 3)),
   observation_date = c(
     "2026-11-22",
     "2026-11-23",
     "2026-11-24",
     "2026-12-06",
     "2026-12-07",
+    "2026-12-08",
+    "2026-12-06",
+    "2026-12-07",
     "2026-12-08"
   )
 )
 
-# Link each P2 observation to its own date. P1 has no matching observation.
-new_date_links <- data.frame(
-  date = imports$observation_date,
-  provider1 = NA_character_,
-  provider2 = imports$observation_date
-)
+# The manually reviewed date-link file already contains these links.
+new_date_links <- NULL
 
 # Leave NULL to preview. Set to a new dated CSV filename to write an import.
-output_filename <- "telecoms_20261214.csv"
+output_filename <- "telecoms_20261218.csv"
 #----------------------#
 
 if (!nrow(imports)) {
@@ -52,6 +55,8 @@ source(here::here(".env"), local = env)
 telecom_dir <- file.path(env$in_dir, "telecoms")
 source_dir <- file.path(dirname(env$in_dir), "data", "telecoms")
 imports$input_file <- file.path(source_dir, imports$input_file)
+audit_dir <- file.path(env$wd, "out", "deterministic", "telco_import")
+dir.create(path = audit_dir, recursive = TRUE, showWarnings = FALSE)
 
 # A preview can add pending reviews to the register, but writes no snapshot.
 output_file <- output_date_link_file <- output_audit_file <- NULL
@@ -71,21 +76,20 @@ if (!is.null(output_filename)) {
       paste0(tools::file_path_sans_ext(output_filename), "_date_link.csv")
     )
   }
-  audit_dir <- file.path(
-    env$wd,
-    "out",
-    "deterministic",
-    "private",
-    "telecom_import"
-  )
-  dir.create(
-    path = audit_dir,
-    recursive = TRUE,
-    showWarnings = FALSE,
-    mode = "0700"
-  )
   output_audit_file <- file.path(audit_dir, output_filename)
 }
+
+source(here::here("src", "pipeline_logging.R"))
+log_prefix <- paste(
+  "000_telco_import",
+  paste(sort(unique(imports$provider)), collapse = "-"),
+  min(imports$observation_date),
+  "to",
+  max(imports$observation_date),
+  sep = "_"
+)
+log_prefix <- gsub("[^A-Za-z0-9_-]", "-", log_prefix)
+run_log <- start_pipeline_log(log_dir = audit_dir, prefix = log_prefix)
 
 result <- telco_import(
   imports = imports,
@@ -98,3 +102,4 @@ result <- telco_import(
   output_audit_file = output_audit_file
 )
 print(result$checks, row.names = FALSE)
+finish_pipeline_log(run_log)

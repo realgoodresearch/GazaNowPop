@@ -307,6 +307,10 @@ extend_admin_layer <- function(admin, grid, cells, ids, footprint_cells, output_
 }
 
 write_admin_layer <- function(boundary, grid, output_stem, overwrite = FALSE) {
+  boundary <- st_make_valid(st_transform(boundary, 4326))
+  if (any(st_is_empty(boundary)) || any(!st_is_valid(boundary))) {
+    stop("Prepared administrative boundary contains empty or invalid geometry.")
+  }
   writeRaster(x = grid, filename = paste0(output_stem, "_grid.tif"), overwrite = overwrite)
   st_write(obj = boundary, dsn = paste0(output_stem, "_geo.gpkg"), append = NA,
            delete_layer = overwrite)
